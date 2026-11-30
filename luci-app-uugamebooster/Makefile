@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-uugamebooster
 PKG_VERSION:=2.5
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 UPSTREAM_COMMIT:=4984a88b92a07212dc047094eef59a7c9a45b9f1
 PKG_SOURCE:=uu-gamebooster-$(UPSTREAM_COMMIT).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/xiaodoudou/luci-app-uugamebooster/tar.gz

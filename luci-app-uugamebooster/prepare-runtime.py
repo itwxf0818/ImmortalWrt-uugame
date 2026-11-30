@@ -1,11 +1,11 @@
-"""Apply the feed's HTTPS and OEM library verification to the pinned source."""
+"""Apply the feed's boot recovery and download verification to the pinned source."""
 from pathlib import Path
 import sys
 
 
 def replace_once(source, old, new):
     if source.count(old) != 1:
-        raise SystemExit(f"Unexpected upstream download code: {old!r}")
+        raise SystemExit(f"Unexpected upstream init script: {old!r}")
     return source.replace(old, new, 1)
 
 
@@ -16,23 +16,48 @@ source = replace_once(
     '\tout=$(curl -L -s -k --connect-timeout 10 -H "Accept:text/plain" "$url" 2>/dev/null)\n'
     '\t[ -n "$out" ] || out=$(wget -q --no-check-certificate -O - "$url" 2>/dev/null)\n'
     '\t[ -n "$out" ] || out=$(uclient-fetch -q --no-check-certificate -O - "$url" 2>/dev/null)',
-    '\tout=$(curl -fsSL --proto "=https" --proto-redir "=https" --connect-timeout 10 '
-    '--max-time 30 -H "Accept:text/plain" "$url") || return 1',
+    '''	local response
+	response=$(mktemp /tmp/uu-meta.XXXXXX) || return 1
+	if download_https --connect-timeout 10 --max-time 30 \\
+		-H "Accept:text/plain" "$url" -o "$response"; then
+		out=$(cat "$response")
+	fi
+	rm -f "$response"
+	[ -n "$out" ] || return 1''',
 )
 start = source.index("fetch_file() {")
 end = source.index("download_plugin() {", start)
-source = source[:start] + '''fetch_file() {
+source = source[:start] + '''download_https() {
+	if [ "${UU_BOOT_DOWNLOAD:-0}" = 1 ]; then
+		set -- --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 90 "$@"
+	fi
+	curl -fsSL --proto '=https' --proto-redir '=https' "$@"
+}
+
+fetch_file() {
 	local url="$1" dest="$2"
 	case "$url" in
 		http://*) url="https://${url#http://}" ;;
 		https://*) ;;
 		*) return 1 ;;
 	esac
-	curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 15 \\
+	download_https --connect-timeout 15 \\
 		--max-time 180 "$url" -o "$dest" && [ -s "$dest" ]
 }
 
 ''' + source[end:]
+
+source = replace_once(source, 'start_service() {', '''boot() {
+	# A cold boot may reach S99 before PPPoE or DNS is ready. Run retries off
+	# the system boot path, keeping normal manual start and reload behavior.
+	[ "$(uci -q get uuplugin.@uuplugin[0].enabled)" = "1" ] || return 0
+	(
+		UU_BOOT_DOWNLOAD=1
+		start
+	) </dev/null 2>&1 | logger -t uuplugin-boot &
+}
+
+start_service() {''')
 
 source = replace_once(source, '\t\t\trm -rf /tmp/oemx && mkdir -p /tmp/oemx', '''
 			case "$pkg" in
