@@ -27,9 +27,10 @@ Linux x86_64 构建机需有 Python 3。首次构建会下载固定提交的源�
 ## APK 与运行时
 
 - APK 位于 `bin/packages/x86_64/uugame/`。使用与正在运行的系统匹配的 ImmortalWrt 25.12 SDK 和软件源。尤其是 `kmod-tun`、`kmod-ipt-nat` 必须匹配固件的内核 ABI。SNAPSHOT 请使用同一构建的 SDK 和模块，稳定版 SDK 的测试不能替代 SNAPSHOT 的检查。
-- 对自己构建并已核对的未签名 APK，可在相匹配的系统上使用 `apk add --allow-untrusted ./luci-app-uugamebooster-2.5-r4.apk`。普通安装请保留依赖检查。插件依赖由 Makefile 声明，25.12 选用具体的 `iptables-nft` 和 `ip-full`，与 PassWall 共用同一个 `ip` 实现。若从旧版配方重新编译含 PassWall 的固件，请在配置中取消选中 `ip-tiny`，然后运行 `make defconfig`。
+- 对自己构建并已核对的未签名 APK，可在相匹配的系统上使用 `apk add --allow-untrusted ./luci-app-uugamebooster-2.5-r5.apk`。普通安装请保留依赖检查。插件依赖由 Makefile 声明，25.12 选用具体的 `iptables-nft` 和 `ip-full`，与 PassWall 共用同一个 `ip` 实现。若从旧版配方重新编译含 PassWall 的固件，请在配置中取消选中 `ip-tiny`，然后运行 `make defconfig`。
 - 预设为关闭。启用「仅游戏主机」时，PS5 使用网易原生 x86_64 程序。首次启动从网易下载，强制 HTTPS，按网易接口给出的 MD5 核对。该 MD5 来自供应商接口。开机时，若 PPPoE 或 DNS 尚未就绪，已启用的 UU 会在后台有限重试下载。
 - 电脑及手机模式还需要 aarch64 网易程序、QEMU 和兼容库。按上游机制首次使用时下载，QEMU 与兼容库使用固定 SHA-256。本包在构建时生成 x86_64、aarch64 两个设备筛选组件，并包含简体中文 LuCI 翻译。配置保存在 `/etc/config/uuplugin`。
+- 从 `2.5-r5` 起，插件自带刷机保留清单。升级时选择保留配置，会备份当前存在的 `/.sn` 和 `/.uuplugin_uuid`，以保留 UU 设备标识。刷机备份由升级前的系统生成。从旧版首次升级前，可把这两个完整路径手动加到 `/etc/sysupgrade.conf`，并用 `sysupgrade -l` 确认。
 
 ## 上游与验证
 

@@ -89,4 +89,5 @@ test -s "$stage/usr/lib/lua/luci/i18n/uugamebooster.zh-cn.lmo"
 readelf -h "$stage/usr/lib/uuplugin/uu-view-preload-x86_64.so" | grep -F 'Advanced Micro Devices X86-64'
 readelf -h "$stage/usr/lib/uuplugin/uu-view-preload-aarch64.so" | grep -F 'AArch64'
 sh -n "$stage/etc/init.d/uuplugin"
+printf '%s\n' '/.sn' '/.uuplugin_uuid' | cmp - "$stage/lib/upgrade/keep.d/luci-app-uugamebooster"
 sha256sum "${packages[0]}"

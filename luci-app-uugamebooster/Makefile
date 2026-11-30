@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-uugamebooster
 PKG_VERSION:=2.5
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 UPSTREAM_COMMIT:=4984a88b92a07212dc047094eef59a7c9a45b9f1
 PKG_SOURCE:=uu-gamebooster-$(UPSTREAM_COMMIT).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/xiaodoudou/luci-app-uugamebooster/tar.gz
@@ -65,11 +65,12 @@ define Build/Compile
 endef
 
 define Package/luci-app-uugamebooster/install
-	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/i18n $(1)/usr/lib/uuplugin
+	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/i18n $(1)/usr/lib/uuplugin $(1)/lib/upgrade/keep.d
 	$(CP) "$(PKG_BUILD_DIR)/$(PKG_NAME)/luasrc/." $(1)/usr/lib/lua/luci/
 	$(CP) "$(PKG_BUILD_DIR)/$(PKG_NAME)/root/." $(1)/
 	$(INSTALL_DATA) "$(PKG_BUILD_DIR)/runtime/"*.so $(1)/usr/lib/uuplugin/
 	$(INSTALL_DATA) "$(PKG_BUILD_DIR)/runtime/"*.lmo $(1)/usr/lib/lua/luci/i18n/
+	$(INSTALL_DATA) ./sysupgrade-keep.conf $(1)/lib/upgrade/keep.d/luci-app-uugamebooster
 	chmod 0755 $(1)/etc/init.d/uuplugin $(1)/etc/uci-defaults/45_luci-uuplugin
 	chmod 0755 $(1)/usr/libexec/uuplugin/uu-* $(1)/usr/libexec/uuplugin/xt/iptables
 endef
