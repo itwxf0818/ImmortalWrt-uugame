@@ -566,7 +566,7 @@ start_service() {
 			fi
 			if [ -z "$arch" ]; then
 				uu_log "ERROR: unsupported CPU architecture '$(uname -m)'."
-				uu_log "Supported: x86_64, aarch64, arm, mipsel, mipseb."
+				uu_log "Supported on this feed: x86_64."
 				return 1
 			fi
 			type="openwrt-$arch"

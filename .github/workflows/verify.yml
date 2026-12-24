@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.ref }}
+  group: apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -32,8 +32,13 @@ jobs:
       - name: 验证 LuCI、下载与故障回滚
         run: |
           find luci-app-uugamebooster/luasrc -name '*.lua' -exec luac5.1 -p {} +
+          busybox ash ci/test-openclash.sh
           sh ci/test-core.sh
-          busybox ash ci/test-core.sh
+          mkdir "$RUNNER_TEMP/uu-tools"
+          for cmd in tar hexdump awk sed grep ls mktemp md5sum; do
+            ln -s "$(command -v busybox)" "$RUNNER_TEMP/uu-tools/$cmd"
+          done
+          PATH="$RUNNER_TEMP/uu-tools:$PATH" busybox ash ci/test-core.sh
       - name: 编译并检查 APK
         env:
           SDK_VERSION: ${{ inputs.sdk_version || 'latest' }}

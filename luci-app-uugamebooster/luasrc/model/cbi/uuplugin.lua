@@ -100,10 +100,6 @@ o = s:taboption("build", ListValue, "arch_force", translate("CPU architecture"),
 	translate("Only needed if the automatic choice is wrong."))
 o:value("", translate("Detect automatically"))
 o:value("x86_64", "x86_64")
-o:value("aarch64", "aarch64")
-o:value("arm", "arm")
-o:value("mipsel", translate("mipsel (little endian)"))
-o:value("mipseb", translate("mipseb (big endian)"))
 o.default = ""
 o.rmempty = true
 o:depends("arch", "auto")

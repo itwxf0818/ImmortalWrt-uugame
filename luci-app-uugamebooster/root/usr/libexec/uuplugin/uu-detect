@@ -134,14 +134,17 @@ boosted="$( {
 # and that takes a while - during which "running" is true but binding fails.
 # Report the two states separately so the UI can say which one it is.
 #
-# cloud:     an established connection to UU's control servers
+# Modified by ImmortalWrt-uugame: prefer the control port over HTTPS.
+# cloud:     prefer the control channel over other connections
 # activated: UU's link snapshot (wan_if, MTUs), written once at first bind and
 #            lost on reboot; not a registration record, so the UI ignores it
 cloud=""
 if [ -n "$ours" ]; then
 	cloud=$(netstat -np 2>/dev/null |
-		awk -v p="^$ours/" '$6 == "ESTABLISHED" && $7 ~ p { print $5 }' |
-		grep -v '^127\.' | head -n1)
+		awk -v p="^$ours/" '$6 == "ESTABLISHED" && $7 ~ p && $5 !~ /^127\./ {
+			if ($5 ~ /:16000$/) { found=1; print $5; exit }
+			if (!other) other=$5
+		} END { if (!found && other) print other }' | head -n1)
 fi
 
 activated=""

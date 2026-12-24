@@ -50,7 +50,7 @@ valid_elf() {
 	return 1
 }
 stage() {
-	local url file got
+	local url file got=""
 	for url in "$primary" "$mirror"; do
 		[ "$(version "$url")" = "$latest" ] || continue
 		fetch "$tmp/archive" 33554432 "https://${url#*://}" || continue
@@ -63,7 +63,7 @@ stage() {
 	awk '$1 !~ /^-/ || $NF !~ /^(uuplugin|xuplugin-guardian|uu\.conf|xtables-nft-multi)$/ ||
 		seen[$NF]++ {exit 1} END {if (NR!=4) exit 1}' "$tmp/list" || return 1
 	for file in uuplugin xuplugin-guardian xtables-nft-multi uu.conf; do
-		(ulimit -f 32768; tar -xzOf "$tmp/archive" "$file") > "$tmp/new/$file" || return 1
+		(ulimit -f 32768 && tar -xzOf "$tmp/archive" "$file") > "$tmp/new/$file" || return 1
 		[ -s "$tmp/new/$file" ] || return 1
 		[ "$file" = uu.conf ] && continue
 		valid_elf "$tmp/new/$file" && chmod 700 "$tmp/new/$file" || return 1
@@ -109,7 +109,7 @@ cleanup() {
 }
 main() {
 	case "$action" in boot|install|check|update|auto) ;; *) return 2 ;; esac
-	mkdir -p "$base" || return 1
+	mkdir -p -m 755 "$base" || return 1
 	[ ! -L "$state" ] && [ ! -L "$live" ] || return 1
 	mkdir -m 700 "$state" 2>/dev/null || ls -ldn "$state" | awk '$1=="drwx------" && $3=="0"{ok=1} END{exit !ok}' || return 1
 	mkdir "$state/lock" 2>/dev/null || return 1
@@ -148,6 +148,7 @@ main() {
 			exit 0 ;;
 	esac
 	idle || fail "状态已改变，取消更新"
+	[ "$action" != auto ] || [ "$(cfg core_auto)" = 1 ] || fail "自动更新已关闭"
 	[ ! -e "$state/previous" ] || fail "发现待恢复备份，停止更新"
 	note "正在切换到 $latest，等待网易连接"
 	"$init" stop || fail "停止服务失败"

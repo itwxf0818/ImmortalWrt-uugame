@@ -24,40 +24,28 @@ sync_chains() {
 # whole ephemeral UDP range, the OEM build only DNS and leaves the rest to its
 # destination-prefix route. Assuming the wide range pushed a boosted PC's UDP
 # out of the proxy while UU was not accelerating any of it.
+# Modified by ImmortalWrt-uugame: keep exemptions scoped to the device
+# that owns each port range and routing mark, even with multiple consoles.
 sync_extra_rules() {
-	local ips="$1" udp mark d p m
-
-	udp="$UU_UDP_PORTS"
-	mark="$UU_MARK_CFG"
+	local ips="$1" udp mark d p id
 	for d in $ips; do
-		if [ -z "$UU_UDP_PORTS" ]; then
+		case "$d" in *[!0-9.]*) continue ;; esac
+		id=$(printf '%s' "$d" | tr . _)
+		udp="$UU_UDP_PORTS"
+		mark="$UU_MARK_CFG"
+		if [ -z "$udp" ]; then
 			for p in $(uu_marked_udp_ports "$d"); do
+				case "$p" in *[!0-9-]*) continue ;; esac
 				case ",$udp," in
 					*",$p,"*) ;;
 					*) udp="${udp:+$udp,}$p" ;;
 				esac
 			done
 		fi
-		# Each boosted device gets its own mark (0x163, 0x164, ...).
-		if [ -z "$UU_MARK_CFG" ]; then
-			m="$(uu_marked_fwmark "$d")"
-			case ",$mark," in
-				*",$m,"*) ;;
-				*) [ -n "$m" ] && mark="${mark:+$mark,}$m" ;;
-			esac
-		fi
+		[ -n "$mark" ] || mark="$(uu_marked_fwmark "$d")"
+		[ -z "$udp" ] || echo "${TAG_PREFIX}udp-$id|ip saddr @$SET_SRC ip saddr $d meta l4proto udp udp dport { $udp }"
+		[ -z "$mark" ] || echo "${TAG_PREFIX}mark-$id|ip saddr @$SET_SRC ip saddr $d meta mark { $mark }"
 	done
-
-	# Exempt exactly the UDP slice UU marks, and nothing when it marks none: a
-	# blanket range would return the device's other UDP from the proxy without
-	# UU accelerating it, which on a boosted PC is a lot of traffic quietly
-	# leaving the proxy.
-	[ -n "$udp" ] &&
-		echo "${TAG_PREFIX}udp|ip saddr @$SET_SRC meta l4proto udp udp dport { $udp }"
-	# UU's prerouting hook runs before this chain, so by the time traffic gets
-	# here UU's own mark already identifies it exactly, whatever the ports.
-	[ -n "$mark" ] &&
-		echo "${TAG_PREFIX}mark|ip saddr @$SET_SRC meta mark { $mark }"
 	return 0
 }
 

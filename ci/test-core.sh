@@ -10,6 +10,9 @@ sed -e '/^main$/d' -e 's|^base=/var/tmp$|base="$dir/run"|' \
     -e 's|/sys/class/net/|$dir/net/|' -e 's/==\"0\"/==uid/' \
     -e 's/awk .*drwx/awk -v uid="$(id -u)" '\''$1=="drwx/' "$core" > "$dir/lib"
 grep -qx 'base="$dir/run"' "$dir/lib"
+grep -qx 'init=fake_init' "$dir/lib"
+grep -qx 'detect=fake_status' "$dir/lib"
+case "$(uname -s)" in MINGW*|MSYS*) ulimit() { :; } ;; esac
 mkdir "$dir/fixture"
 for f in uuplugin xuplugin-guardian xtables-nft-multi; do
 	printf '\177ELF\002\001\000\000\000\000\000\000\000\000\000\000\002\000\076\000' > "$dir/fixture/$f"

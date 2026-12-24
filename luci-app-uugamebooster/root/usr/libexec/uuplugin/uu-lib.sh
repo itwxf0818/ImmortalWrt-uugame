@@ -1,4 +1,5 @@
 #!/bin/sh
+# Modified by ImmortalWrt-uugame: match complete IPv4 tokens, including /32.
 # uu-lib.sh - discovery and plumbing shared by uu-sync and its backends.
 # Sourced, not run: set LOG_TAG first.
 #
@@ -214,7 +215,12 @@ uu_marked_udp_ports() {
 			nft list table ip "$t" 2>/dev/null
 		done
 	} | awk -v ip="$ip" '
-		index($0, "ip saddr " ip) == 0 { next }
+		{
+			hit=0
+			for (i=1; i+2<=NF; i++)
+				if ($i=="ip" && $(i+1)=="saddr" && ($(i+2)==ip || $(i+2)==ip "/32")) hit=1
+			if (!hit) next
+		}
 		!/udp dport/                   { next }
 		!/mark set|xt target "MARK"/   { next }
 		{
@@ -236,7 +242,11 @@ uu_marked_udp_ports() {
 uu_marked_fwmark() {
 	local ip="$1"
 	ip rule show 2>/dev/null | awk -v ip="$ip" '
-		index($0, "from " ip) && /fwmark/ {
+		/fwmark/ {
+			hit=0
+			for (i=1; i<NF; i++)
+				if ($i=="from" && ($(i+1)==ip || $(i+1)==ip "/32")) hit=1
+			if (!hit) next
 			for (i = 1; i <= NF; i++)
 				if ($i == "fwmark") { split($(i + 1), a, "/"); print a[1]; exit }
 		}'
