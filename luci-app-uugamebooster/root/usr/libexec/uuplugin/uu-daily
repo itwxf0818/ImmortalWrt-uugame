@@ -1,0 +1,13 @@
+#!/bin/sh
+# Separate service so restarting uuplugin cannot kill its own rollback.
+last=
+while :; do
+	today=$(date +%F)
+	if [ "$(date +%H%M)" = 0400 ] && [ "$today" != "$last" ]; then
+		last=$today
+		if [ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = 1 ]; then
+			/usr/libexec/uuplugin/uu-core auto
+		fi
+	fi
+	sleep 30
+done

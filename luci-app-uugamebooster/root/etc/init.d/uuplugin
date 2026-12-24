@@ -19,7 +19,6 @@ CONF="uuplugin"
 RUN_DIR="/var/tmp/uu"
 PROG="$RUN_DIR/uuplugin"
 UU_CONF="$RUN_DIR/uu.conf"
-TARBALL="/tmp/uu.tar.gz"
 API="https://router.uu.163.com/api/plugin?type="
 SYNC="/usr/libexec/uuplugin/uu-sync"
 SYNC_DIR="/usr/libexec/uuplugin/uu-sync.d"
@@ -195,64 +194,6 @@ fetch_file() {
 	esac
 	download_https --connect-timeout 15 \
 		--max-time 180 "$url" -o "$dest" && [ -s "$dest" ]
-}
-
-download_plugin() {
-	local type="$1" meta purl pmd5 burl got
-
-	uu_log "Querying NetEase for the '$type' build..."
-	meta=$(fetch_meta "${API}${type}")
-	if [ -z "$meta" ]; then
-		uu_log "ERROR: no response from the UU API. Check the router's internet access and DNS."
-		return 1
-	fi
-
-	purl=$(echo "$meta" | cut -d',' -f1)
-	pmd5=$(echo "$meta" | cut -d',' -f2)
-	burl=$(echo "$meta" | cut -d',' -f3)
-
-	if [ -z "$purl" ] || [ -z "$pmd5" ]; then
-		uu_log "ERROR: UU publishes no build for type '$type'."
-		return 1
-	fi
-
-	# Guard against a malformed or unexpected API response being treated as a URL.
-	case "$purl" in
-		http://*|https://*) ;;
-		*)
-			uu_log "ERROR: unexpected API response for '$type': $meta"
-			return 1
-			;;
-	esac
-
-	uu_log "Downloading $purl"
-	rm -f "$TARBALL"
-	if ! fetch_file "$purl" "$TARBALL"; then
-		if [ -n "$burl" ]; then
-			uu_log "Primary download failed, trying mirror $burl"
-			fetch_file "$burl" "$TARBALL" || { uu_log "ERROR: download failed."; return 1; }
-		else
-			uu_log "ERROR: download failed."
-			return 1
-		fi
-	fi
-
-	got=$(md5sum "$TARBALL" 2>/dev/null | awk '{print $1}')
-	if [ "$got" != "$pmd5" ]; then
-		uu_log "ERROR: checksum mismatch (expected $pmd5, got $got). Discarding download."
-		rm -f "$TARBALL"
-		return 1
-	fi
-
-	mkdir -p "$RUN_DIR"
-	if ! tar zxf "$TARBALL" -C "$RUN_DIR" 2>/dev/null; then
-		uu_log "ERROR: could not extract $TARBALL"
-		rm -f "$TARBALL"
-		return 1
-	fi
-	rm -f "$TARBALL"
-	uu_log "Installed to $PROG"
-	return 0
 }
 
 # ---------------------------------------------------------------- oem setup
@@ -656,7 +597,10 @@ start_service() {
 		prepare_oem "$type" || return 1
 		write_oem_identity
 	elif [ ! -x "$PROG" ] || [ ! -e "$UU_CONF" ]; then
-		download_plugin "$type" || return 1
+		[ "$type" = openwrt-x86_64 ] || { uu_log "Select x86_64 or auto"; return 1; }
+		local mode=install
+		[ "$UU_BOOT_DOWNLOAD" = 1 ] && mode=boot
+		/usr/libexec/uuplugin/uu-core "$mode" || return 1
 	fi
 	[ "$oem" = "1" ] || chmod +x "$PROG" 2>/dev/null
 

@@ -1,0 +1,15 @@
+<div class="cbi-value">
+<button type="button" class="cbi-button" onclick="uuReadLog()">刷新日志</button>
+<pre id="uu-log" style="white-space:pre-wrap;overflow:auto;max-height:26em"></pre>
+</div>
+<script>
+function uuReadLog() {
+	var x = new XMLHttpRequest();
+	x.open('GET','<%=url([[admin]], [[services]], [[uuplugin]], [[logs]])%>?_=' + Date.now(),true);
+	x.onload = function() {
+		document.getElementById('uu-log').textContent = x.status === 200 ? x.responseText || '暂无 UU 日志' : '读取失败';
+	};
+	x.send();
+}
+uuReadLog();
+</script>

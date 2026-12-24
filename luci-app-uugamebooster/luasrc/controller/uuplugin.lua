@@ -1,5 +1,23 @@
 module("luci.controller.uuplugin", package.seeall)
 
+-- Modified by ImmortalWrt-uugame: authenticated core controls and filtered logs.
+function core_action()
+	local http = require "luci.http"
+	local action = http.formvalue("operation")
+	if action ~= "check" and action ~= "update" then http.status(400, "Invalid operation"); return end
+	local sys = require "luci.sys"
+	if nixio.fs.access("/var/tmp/uu-manager/lock") then http.status(409, "Busy"); return end
+	sys.call("/usr/libexec/uuplugin/uu-core " .. action .. " </dev/null >/dev/null 2>&1 &")
+	http.prepare_content("application/json")
+	http.write_json({queued=true})
+end
+
+function core_log()
+	local text = require("luci.sys").exec([[logread | grep -E 'uu-core:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -vE 'https?://|token=|uuid=|password=' | tail -n 80]])
+	luci.http.prepare_content("text/plain; charset=utf-8")
+	luci.http.write(text)
+end
+
 function index()
 	if not nixio.fs.access("/etc/config/uuplugin") then
 		return
@@ -7,6 +25,8 @@ function index()
 
 	entry({"admin", "services", "uuplugin"}, cbi("uuplugin"),
 		_("UU Game Booster"), 99).dependent = true
+	entry({"admin", "services", "uuplugin", "core"}, post("core_action")).leaf = true
+	entry({"admin", "services", "uuplugin", "logs"}, call("core_log")).leaf = true
 	entry({"admin", "services", "uuplugin", "status"}, call("act_status")).leaf = true
 end
 
@@ -70,7 +90,14 @@ function act_status()
 	-- scope (the dispatcher only defines the no-op _() used to extract menu
 	-- strings), so the wording lives in the template instead.
 	e.arch = sys.exec("uname -m"):gsub("%s+$", "")
+	local function version(path)
+		return (fs.readfile(path) or ""):match("^([%d.]+)%s*$")
+	end
+	e.latest = version("/var/tmp/uu-manager/latest")
+	e.result = fs.readfile("/var/tmp/uu-manager/result")
+	e.busy = fs.access("/var/tmp/uu-manager/lock") and true or false
 	e.build = det:match("build=([%w%-]*)")
+	if e.build == "generic" then e.current = version("/var/tmp/uu/.version") end
 	if e.build == "" then e.build = nil end
 	-- This firmware's iptables has no DNAT target, so the core's DNS redirect
 	-- is being done in nftables instead

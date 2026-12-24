@@ -66,7 +66,16 @@ function uuRow(k, v, last) {
 
 var uuUrl = '<%=url([[admin]], [[services]], [[uuplugin]], [[status]])%>';
 
+// Modified by ImmortalWrt-uugame: distinguish idle OpenClash and update status.
 function uuRender(d) {
+	var box = document.getElementById("uu-versions");
+	if (box) {
+		box.textContent = "运行版本  " + (d.current || (d.running ? "未知或非通用版" : "未运行")) +
+			"　　网易 x86_64 最新版本  " + (d.latest || "未查询");
+		document.getElementById("uu-result").textContent = d.result || "等待检查";
+		document.getElementById("uu-check").disabled = !!d.busy;
+		document.getElementById("uu-update").disabled = !!(d.busy || !d.running || d.build !== "generic" || d.boosted);
+	}
 		var el = document.getElementById('uu-status');
 		if (!d || !el) return;
 
@@ -163,7 +172,7 @@ function uuRender(d) {
 							? '<%:devices excluded%>'
 							: '<%:exempted%>') +
 						  '</span>'
-						: ' <span class="uu-muted"><%:nothing to exempt%></span>');
+						: ' <span class="uu-muted">' + (s.label === "OpenClash" && !d.boosted ? "待机，暂无加速设备" : "<%:nothing to exempt%>") + '</span>');
 
 				// A proxy installed in a mode this cannot reach: worth a mark,
 				// not a whole row.

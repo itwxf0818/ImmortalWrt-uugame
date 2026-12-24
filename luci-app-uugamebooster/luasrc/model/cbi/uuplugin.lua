@@ -42,6 +42,9 @@ s:tab("general", translate("General"))
 s:tab("build",   translate("What to boost"))
 if #proxies > 0 then s:tab("coexist", translate("Coexistence")) end
 s:tab("devices", translate("Device visibility"))
+-- Modified by ImmortalWrt-uugame: core updates and logs.
+s:tab("core", "核心管理")
+s:tab("logs", "运行日志")
 s:tab("howto",   translate("How to use"))
 
 -- ----------------------------------------------------------------- general
@@ -251,6 +254,15 @@ o:depends("device_mode", "whitelist")
 
 o = s:taboption("howto", DummyValue, "_howto")
 o.template = "uuplugin/uuplugin_howto"
+
+o = s:taboption("core", DummyValue, "_core")
+o.template = "uuplugin/core"
+o = s:taboption("core", Flag, "core_auto", "每日自动更新",
+	"默认关闭。启用后每天路由器本地时间 04:00 检查，仅在主机模式空闲时安装更高版本。保存并应用后生效。")
+o.default = "0"
+o.rmempty = false
+o = s:taboption("logs", DummyValue, "_logs")
+o.template = "uuplugin/logs"
 
 mp.apply_on_parse = true
 mp.on_after_apply = function(self, map)

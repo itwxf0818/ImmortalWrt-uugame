@@ -1,0 +1,23 @@
+<div class="cbi-value">
+<label class="cbi-value-title">游戏主机核心</label>
+<div class="cbi-value-field">
+<strong id="uu-versions">正在读取…</strong>
+<p id="uu-result" role="status"></p>
+<button type="button" class="cbi-button" id="uu-check" onclick="uuManage('check')">检查更新</button>
+<button type="button" class="cbi-button cbi-button-apply" id="uu-update" disabled onclick="uuManage('update')">更新核心</button>
+<p class="cbi-value-description">仅管理 x86_64 通用核心。更新会重启 UU 服务。启动后连接失败将尝试恢复原核心。重启路由器后会重新下载。</p>
+</div></div>
+<script>
+function uuManage(operation) {
+	if (operation === 'update' && !confirm('更新会重启 UU 服务。确认继续？')) return;
+	var x = new XMLHttpRequest(), result = document.getElementById('uu-result');
+	x.open('POST','<%=url([[admin]], [[services]], [[uuplugin]], [[core]])%>',true);
+	x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+	x.onload = function() {
+		if (x.status !== 200) alert(x.status === 409 ? '已有任务正在执行' : '请求失败，请刷新页面后重试');
+	};
+	x.onerror = function() { alert('无法连接路由器'); };
+	result.textContent = '正在提交…';
+	x.send('operation=' + operation + '&token=' + encodeURIComponent(document.querySelector('input[name="token"]').value));
+}
+</script>

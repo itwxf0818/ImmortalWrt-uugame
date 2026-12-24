@@ -91,3 +91,11 @@ readelf -h "$stage/usr/lib/uuplugin/uu-view-preload-aarch64.so" | grep -F 'AArch
 sh -n "$stage/etc/init.d/uuplugin"
 printf '%s\n' '/.sn' '/.uuplugin_uuid' | cmp - "$stage/lib/upgrade/keep.d/luci-app-uugamebooster"
 sha256sum "${packages[0]}"
+
+for file in etc/init.d/uu-core-watch usr/libexec/uuplugin/uu-core usr/libexec/uuplugin/uu-daily; do
+    test -x "$stage/$file"
+    busybox ash -n "$stage/$file"
+done
+test -s "$stage/usr/libexec/uuplugin/uu-sync.d/openclash.sh"
+test -s "$stage/usr/lib/lua/luci/view/uuplugin/core.htm"
+test -s "$stage/usr/lib/lua/luci/view/uuplugin/logs.htm"

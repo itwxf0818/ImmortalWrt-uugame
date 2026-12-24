@@ -63,7 +63,7 @@ define Package/luci-app-uugamebooster/install
 	$(INSTALL_DATA) "$(PKG_BUILD_DIR)/runtime/"*.so $(1)/usr/lib/uuplugin/
 	$(INSTALL_DATA) "$(PKG_BUILD_DIR)/runtime/"*.lmo $(1)/usr/lib/lua/luci/i18n/
 	$(INSTALL_DATA) ./sysupgrade-keep.conf $(1)/lib/upgrade/keep.d/luci-app-uugamebooster
-	chmod 0755 $(1)/etc/init.d/uuplugin $(1)/etc/uci-defaults/45_luci-uuplugin
+	chmod 0755 $(1)/etc/init.d/uu-core-watch $(1)/etc/init.d/uuplugin $(1)/etc/uci-defaults/45_luci-uuplugin
 	chmod 0755 $(1)/usr/libexec/uuplugin/uu-* $(1)/usr/libexec/uuplugin/xt/iptables
 endef
 
