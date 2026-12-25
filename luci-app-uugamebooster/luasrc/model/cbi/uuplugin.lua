@@ -253,10 +253,32 @@ o.template = "uuplugin/uuplugin_howto"
 
 o = s:taboption("core", DummyValue, "_core")
 o.template = "uuplugin/core"
-o = s:taboption("core", Flag, "core_auto", "每日自动更新",
-	"默认关闭。启用后每天路由器本地时间 04:00 检查，仅在主机模式空闲时安装更高版本。保存并应用后生效。")
+o = s:taboption("core", Flag, "core_auto", "自动更新核心",
+	"按路由器本地时间检查。仅在游戏主机模式空闲时安装更高版本，正在加速时跳过。保存并应用后生效。")
 o.default = "0"
 o.rmempty = false
+o = s:taboption("core", ListValue, "core_frequency", "更新频率")
+o:value("daily", "每日")
+o:value("weekly", "每周")
+o.default = "daily"
+o:depends("core_auto", "1")
+
+o = s:taboption("core", ListValue, "core_weekday", "星期")
+for i, day in ipairs({"一","二","三","四","五","六","日"}) do
+	o:value(tostring(i % 7), "星期" .. day)
+end
+o.default = "1"
+o:depends({core_auto="1", core_frequency="weekly"})
+
+for _, field in ipairs({{"core_hour","更新小时（24 小时制）",23,"04"}, {"core_minute","更新分钟",59,"00"}}) do
+	o = s:taboption("core", ListValue, field[1], field[2])
+	for n = 0, field[3] do
+		local value = string.format("%02d", n)
+		o:value(value, value)
+	end
+	o.default = field[4]
+	o:depends("core_auto", "1")
+end
 o = s:taboption("logs", DummyValue, "_logs")
 o.template = "uuplugin/logs"
 
@@ -265,6 +287,7 @@ mp.on_after_apply = function(self, map)
 	-- reload, not restart: procd then restarts only the parts whose definition
 	-- actually changed, so editing a setting does not drop an active boost or
 	-- cost a re-registration with NetEase.
+	luci.sys.exec("/etc/init.d/uu-core-watch reload >/dev/null 2>&1 &")
 	luci.sys.exec("/etc/init.d/uuplugin reload >/dev/null 2>&1 &")
 end
 

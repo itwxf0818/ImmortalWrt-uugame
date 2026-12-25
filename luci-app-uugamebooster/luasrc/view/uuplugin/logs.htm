@@ -1,15 +1,44 @@
-<div class="cbi-value">
-<button type="button" class="cbi-button" onclick="uuReadLog()">刷新日志</button>
-<pre id="uu-log" style="white-space:pre-wrap;overflow:auto;max-height:26em"></pre>
+<div style="width:100%;min-width:0">
+<div style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;margin-bottom:.6em">
+<button type="button" class="cbi-button" id="uu-refresh">刷新日志</button>
+<button type="button" class="cbi-button cbi-button-remove" id="uu-clear">清除日志</button>
+<span id="uu-log-note" role="status">仅清除本页显示的历史记录，系统日志会保留。</span>
+</div>
+<pre id="uu-log" style="white-space:pre-wrap;overflow:auto;max-height:26em;overflow-wrap:anywhere"></pre>
 </div>
 <script>
-function uuReadLog() {
-	var x = new XMLHttpRequest();
-	x.open('GET','<%=url([[admin]], [[services]], [[uuplugin]], [[logs]])%>?_=' + Date.now(),true);
-	x.onload = function() {
-		document.getElementById('uu-log').textContent = x.status === 200 ? x.responseText || '暂无 UU 日志' : '读取失败';
-	};
-	x.send();
-}
-uuReadLog();
+(function() {
+	var refresh = document.getElementById('uu-refresh'), clear = document.getElementById('uu-clear');
+	var note = document.getElementById('uu-log-note'), log = document.getElementById('uu-log');
+	function request(reset) {
+		var x = new XMLHttpRequest();
+		var token = document.querySelector('input[name="token"]');
+		if (reset && !token) { note.textContent = '请刷新页面后重试'; return; }
+		refresh.disabled = clear.disabled = true;
+		x.open(reset ? 'POST' : 'GET', reset ?
+			'<%=url([[admin]], [[services]], [[uuplugin]], [[clearlog]])%>' :
+			'<%=url([[admin]], [[services]], [[uuplugin]], [[logs]])%>?_=' + Date.now(), true);
+		x.timeout = 10000;
+		x.onerror = x.ontimeout = function() {
+			refresh.disabled = clear.disabled = false;
+			note.textContent = (reset ? '清除' : '读取') + '失败，请刷新页面后重试';
+		};
+		x.onload = function() {
+			if (x.status !== 200) return x.onerror();
+			if (reset) {
+				try { if (!JSON.parse(x.responseText).cleared) return x.onerror(); }
+				catch (e) { return x.onerror(); }
+			}
+			refresh.disabled = clear.disabled = false;
+			note.textContent = reset ? '已清除，系统日志已保留。' : '仅清除本页显示的历史记录，系统日志会保留。';
+			log.textContent = reset || !x.responseText ? '暂无 UU 日志' : x.responseText;
+			log.scrollTop = log.scrollHeight;
+		};
+		if (reset) x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+		x.send(reset ? 'token=' + encodeURIComponent(token.value) : null);
+	}
+	refresh.onclick = function() { request(false); };
+	clear.onclick = function() { if (confirm('清除本页的 UU 历史日志？系统日志会保留。')) request(true); };
+	request(false);
+})();
 </script>

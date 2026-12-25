@@ -12,8 +12,21 @@ function core_action()
 	http.write_json({queued=true})
 end
 
+-- Mark the boundary in the same ring buffer. When it rotates out, all
+-- older entries are already gone. Never clear the shared system log.
+function clear_log()
+	local http = require "luci.http"
+	if require("luci.sys").call("logger -t uu-log-view cleared") ~= 0 then
+		http.status(500, "Cannot mark log")
+		return
+	end
+	http.prepare_content("application/json")
+	http.write_json({ cleared = true })
+end
+
 function core_log()
-	local text = require("luci.sys").exec([[logread | grep -E 'uu-core:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -vE 'https?://|token=|uuid=|password=' | tail -n 80]])
+	local text = require("luci.sys").exec([[logread | grep -E ' uu-log-view: cleared$|uu-core:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -vE 'https?://|token=|uuid=|password=' | tail -n 80]])
+	text = text:gsub("^.* uu%-log%-view: cleared\n?", "")
 	luci.http.prepare_content("text/plain; charset=utf-8")
 	luci.http.write(text)
 end
@@ -26,6 +39,7 @@ function index()
 	entry({"admin", "services", "uuplugin"}, cbi("uuplugin"),
 		_("UU Game Booster"), 99).dependent = true
 	entry({"admin", "services", "uuplugin", "core"}, post("core_action")).leaf = true
+	entry({"admin", "services", "uuplugin", "clearlog"}, post("clear_log")).leaf = true
 	entry({"admin", "services", "uuplugin", "logs"}, call("core_log")).leaf = true
 	entry({"admin", "services", "uuplugin", "status"}, call("act_status")).leaf = true
 end

@@ -32,6 +32,8 @@ jobs:
       - name: 验证 LuCI、下载与故障回滚
         run: |
           find luci-app-uugamebooster/luasrc -name '*.lua' -exec luac5.1 -p {} +
+          lua5.1 ci/test-log.lua
+          busybox ash ci/test-schedule.sh
           busybox ash ci/test-openclash.sh
           sh ci/test-core.sh
           mkdir "$RUNNER_TEMP/uu-tools"

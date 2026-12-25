@@ -1,13 +1,26 @@
 #!/bin/sh
 # Separate service so restarting uuplugin cannot kill its own rollback.
+cfg() { uci -q get "uuplugin.@uuplugin[0].$1" || :; }
+due() {
+	local hour minute freq day
+	hour=$(cfg core_hour)
+	minute=$(cfg core_minute)
+	[ "$1" = "${hour:-04}:${minute:-00}" ] || return 1
+	freq=$(cfg core_frequency)
+	case "$freq" in
+		weekly) day=$(cfg core_weekday); [ "$2" = "${day:-1}" ] || return 1 ;;
+		daily|'') ;;
+		*) return 1 ;;
+	esac
+	[ "$(cfg core_auto)" = 1 ] && [ "$(cfg enabled)" = 1 ]
+}
+tick() {
+	[ "$last" != "$1 $2" ] && due "$2" "$3" || return 0
+	last="$1 $2"
+	/usr/libexec/uuplugin/uu-core auto
+}
 last=
 while :; do
-	today=$(date +%F)
-	if [ "$(date +%H%M)" = 0400 ] && [ "$today" != "$last" ]; then
-		last=$today
-		if [ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = 1 ]; then
-			/usr/libexec/uuplugin/uu-core auto
-		fi
-	fi
+	tick $(date '+%F %H:%M %w')
 	sleep 30
 done
