@@ -520,7 +520,7 @@ stop_coexistence() {
 boot() {
 	# A cold boot may reach S99 before PPPoE or DNS is ready. Run retries off
 	# the system boot path, keeping normal manual start and reload behavior.
-	[ "$(uci -q get uuplugin.@uuplugin[0].enabled)" = "1" ] || return 0
+	[ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = "1" ] || return 0
 	(
 		UU_BOOT_DOWNLOAD=1
 		start
@@ -531,8 +531,8 @@ start_service() {
 	local enabled arch type oem=0
 
 	config_load "$CONF"
-	enabled="$(uci -q get uuplugin.@uuplugin[0].enabled)"
-	[ -z "$enabled" ] && enabled=0
+	enabled="$(uci -q get 'uuplugin.@uuplugin[0].enabled')"
+	[ -n "$enabled" ] || { uu_log "Cannot read uuplugin enabled flag; not starting."; return 1; }
 	if [ "$enabled" != "1" ]; then
 		uu_log "UU Game Booster is disabled; not starting."
 		return 1
@@ -737,7 +737,7 @@ stop_service() {
 	# The zone is inert when UU is not running: it only matches tun16+, which
 	# does not exist then.
 	local enabled
-	enabled="$(uci -q get uuplugin.@uuplugin[0].enabled)"
+	enabled="$(uci -q get 'uuplugin.@uuplugin[0].enabled')"
 	if [ "$enabled" = "1" ]; then
 		uu_log "Restart: leaving the UU firewall zone in place."
 		return 0
@@ -793,7 +793,7 @@ reload_service() {
 	#
 	# Switching the service off is different: the OpenClash exemptions and the
 	# firewall zone have to come back out, and only stop_service does that.
-	if [ "$(uci -q get uuplugin.@uuplugin[0].enabled)" = "1" ]; then
+	if [ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = "1" ]; then
 		start
 	else
 		stop

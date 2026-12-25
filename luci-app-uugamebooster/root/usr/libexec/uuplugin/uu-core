@@ -30,17 +30,20 @@ fetch() {
 	if [ "$action" = boot ]; then
 		set -- "$@" --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 90
 	fi
-	curl -fsS --proto '=https' "$@" -H 'Accept: text/plain' -o "$dest" "$url"
+	curl -g -fsS --proto '=https' "$@" -H 'Accept: text/plain' -o "$dest" "$url"
 }
 version() {
-	printf '%s\n' "$1" | sed -nE 's#^https?://(uurouter\.gdl\.netease\.com|uurouter-19\.gdl\.nieapps\.com)/uuplugin/openwrt-x86_64/v([0-9]+(\.[0-9]+)+)/uu\.tar\.gz$#\2#p'
+	# Keep the original signed URL for curl, but validate its path separately.
+	case "$1" in *[!a-zA-Z0-9./:?_=\&%+~-]*) return 1;; esac
+	printf '%s\n' "${1%%\?*}" | sed -nE 's#^https?://(uurouter\.gdl\.netease\.com|uurouter-19\.gdl\.nieapps\.com)/uuplugin/openwrt-x86_64/v([0-9]+(\.[0-9]+)+)/uu\.tar\.gz$#\2#p'
 }
 metadata() {
-	fetch "$tmp/meta" 4096 "$api" || return 1
+	fetch "$tmp/meta" 4096 "$api" || fail "网易接口连接失败，curl 错误码 $?"
+	[ -s "$tmp/meta" ] || fail "网易接口返回空数据"
 	IFS=, read -r primary digest mirror rest < "$tmp/meta" || [ -n "$primary" ] || return 1
 	latest=$(version "$primary")
-	[ -n "$latest" ] && [ "${#latest}" -lt 48 ] || return 1
-	printf '%s\n' "$digest" | grep -Eq '^[0-9a-f]{32}$' || return 1
+	[ -n "$latest" ] && [ "${#latest}" -lt 48 ] || fail "网易下载地址或版本格式异常"
+	printf '%s\n' "$digest" | grep -Eq '^[0-9a-f]{32}$' || fail "网易校验值格式异常"
 	printf '%s\n' "$latest" > "$state/latest"
 }
 valid_elf() {
@@ -121,7 +124,7 @@ main() {
 	compatible || fail "仅支持 x86_64 游戏主机模式"
 	[ "$action" != auto ] || [ "$(cfg core_auto)" = 1 ] || exit 0
 	note "正在检查网易官方版本"
-	metadata || fail "查询失败，请检查网络、时间、DNS 或网易接口"
+	metadata || fail "网易版本信息解析失败"
 	if [ "$action" = check ]; then note "网易官方版本 $latest"; exit 0; fi
 	case "$action" in
 		update|auto)

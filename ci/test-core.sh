@@ -22,6 +22,7 @@ tar czf "$dir/package" -C "$dir/fixture" uuplugin xuplugin-guardian xtables-nft-
 sum=$(md5sum "$dir/package" | cut -d' ' -f1)
 release=14.12.2
 host=uurouter.gdl.netease.com
+query='?key1=abc123&key2=456def'
 busy=
 bad=
 auto=1
@@ -40,8 +41,9 @@ run() (
 	}
 	fetch() {
 		case "$3" in
-			"$api") printf 'http://%s/uuplugin/openwrt-x86_64/v%s/uu.tar.gz,%s,,' "$host" "$release" "$sum" > "$1" ;;
-			*) cp "$dir/package" "$1" ;;
+			"$api") printf 'http://%s/uuplugin/openwrt-x86_64/v%s/uu.tar.gz%s,%s,,' "$host" "$release" "$query" "$sum" > "$1" ;;
+			"https://$host/uuplugin/openwrt-x86_64/v$release/uu.tar.gz$query") cp "$dir/package" "$1" ;;
+			*) return 1 ;;
 		esac
 	}
 	main
@@ -51,9 +53,15 @@ run boot
 current="$dir/run/uu/.version"
 grep -qx 14.12.2 "$current"
 run check
+query='?key1=x#fragment'
+reject check
+query='/extra?key1=x'
+reject check
+query='?key1=x&key2=y'
 host=example.invalid
 reject check
 host=uurouter.gdl.netease.com
+query=
 release=14.14.4
 echo new >> "$dir/fixture/uu.conf"
 tar czf "$dir/package" -C "$dir/fixture" uuplugin xuplugin-guardian xtables-nft-multi uu.conf
