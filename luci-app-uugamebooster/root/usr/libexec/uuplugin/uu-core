@@ -146,6 +146,7 @@ remember() {
 }
 idle() {
 	local status
+	[ "$(cat /var/run/uu-guard/state 2>/dev/null)" != recovering ] || return 1
 	[ "$(cfg enabled)" = 1 ] && compatible || return 1
 	status=$("$detect") || return 1
 	printf '%s\n' "$status" | grep -qx 'build=generic' &&
@@ -189,6 +190,7 @@ main() {
 	swapped=0
 	tmp=
 	trap cleanup EXIT
+	[ "$UU_RECOVERY" = 1 ] || [ "$(cat /var/run/uu-guard/state 2>/dev/null)" != recovering ] || exit 1
 	trap 'exit 1' INT HUP TERM
 	tmp=$(mktemp -d "$state/job.XXXXXX") || exit 1
 	compatible || fail "仅支持 x86_64 游戏主机模式"

@@ -1,0 +1,109 @@
+#!/bin/sh
+# Observations and limits use monotonic seconds, never wall-clock time.
+umask 077
+dir=/var/run/uu-guard
+detect=/usr/libexec/uuplugin/uu-detect
+init=/etc/init.d/uuplugin
+cfg() { uci -q get "uuplugin.@uuplugin[0].$1" || :; }
+now() { cut -d. -f1 /proc/uptime; }
+tunnel() {
+	for t in /sys/class/net/tun16*; do [ ! -e "$t" ] || return 0; done
+	return 1
+}
+observe() {
+	local status="$1" ip since pid
+	pid=$(printf '%s\n' "$status" | sed -n 's/^ours=\([0-9][0-9]*\)$/\1/p')
+	[ -n "$pid" ] || { rm -f "$dir/devices"; return; }
+	: > "$dir/new"
+	for ip in $(printf '%s\n' "$status" | sed -n 's/^boosted=//p'); do
+		case "$ip" in *[!0-9.]*) continue;; esac
+		since=$(awk -v p="$pid" -v a="$ip" '$1==p && $2==a {print $3; exit}' "$dir/devices" 2>/dev/null) || since=
+		printf '%s %s %s\n' "$pid" "$ip" "${since:-$stamp}" >> "$dir/new"
+	done
+	mv -f "$dir/new" "$dir/devices"
+}
+permitted() {
+	[ "$(cfg enabled)" = 1 ] && [ "$(cfg auto_recover)" = 1 ] &&
+		[ ! -e /var/run/uu-manual-stop ] && [ ! -e /var/run/uuplugin-boot ] &&
+		[ ! -e /var/tmp/uu-manager/lock ] && ! tunnel || return 1
+	case "$(cfg arch)" in auto|x86_64|'') ;; *) return 1;; esac
+}
+fault() {
+	local status="$1" pid
+	printf '%s\n' "$status" | grep -qx 'foreign=' &&
+		printf '%s\n' "$status" | grep -qx 'boosted=' &&
+		printf '%s\n' "$status" | grep -qx 'blocked=' || return 1
+	printf '%s\n' "$status" | grep -q '^cloud=.*:16000$' && return 1
+	if printf '%s\n' "$status" | grep -qx 'ours='; then
+		echo missing
+	else
+		printf '%s\n' "$status" | grep -qx 'build=generic' || return 1
+		pid=$(printf '%s\n' "$status" | sed -n 's/^ours=\([0-9][0-9]*\)$/\1/p')
+		[ -n "$pid" ] || return 1
+		echo "$pid"
+	fi
+}
+online() {
+	curl -fsS --max-filesize 4096 --connect-timeout 4 --max-time 8 --proto '=https' \
+		'https://router.uu.163.com/api/plugin?type=openwrt-x86_64&output=text' 2>/dev/null |
+		grep -q '/uuplugin/openwrt-x86_64/v'
+}
+record() {
+	printf '%s %s\n' "$(date '+%F %T')" "$*" > "$dir/event"
+	logger -t uu-guard "$*"
+}
+recover() {
+	local key check status mode
+	key=$(fault "$1") || { reason=; echo watching > "$dir/state"; return 0; }
+	echo pending > "$dir/state"
+	if [ "$key" != "$reason" ]; then reason=$key; began=$stamp; return 0; fi
+	[ $((stamp - began)) -ge 120 ] || return 0
+	if [ -f "$dir/history" ]; then
+		awk -v t="$stamp" 't-$1 < 3600 {n++} t-$1 < 300 {recent=1} END{exit (recent || n>=3)}' "$dir/history" || { echo limited > "$dir/state"; return 0; }
+	fi
+	[ "$stamp" -ge "$probe" ] || { echo offline > "$dir/state"; return 0; }
+	probe=$((stamp + 60))
+	online || { echo offline > "$dir/state"; return 0; }
+	status=$("$detect") || return 0
+	check=$(fault "$status") || { reason=; return 0; }
+	[ "$key" = "$check" ] && permitted || { reason=; return 0; }
+	reason=
+	echo recovering > "$dir/state"
+	permitted || { echo paused > "$dir/state"; return 0; }
+	{ tail -n 2 "$dir/history" 2>/dev/null || :; echo "$stamp"; } > "$dir/next" &&
+		mv "$dir/next" "$dir/history" || return 1
+	if [ "$key" = missing ]; then
+		mode=start
+		record "未检测到 UU 进程，尝试启动"
+	else
+		mode=restart
+		record "网易控制连接持续中断，尝试重启"
+	fi
+	UU_RECOVERY=1 "$init" "$mode" >/dev/null 2>&1 || record "恢复命令失败，请查看运行日志"
+	echo watching > "$dir/state"
+}
+main() {
+	[ ! -L "$dir" ] || exit 1
+	mkdir -m 700 "$dir" 2>/dev/null || ls -ldn "$dir" | awk '$1=="drwx------" && $3=="0"{ok=1} END{exit !ok}' || exit 1
+	trap 'rm -f "$dir/state"' EXIT
+	trap 'exit 1' HUP INT TERM
+	reason= probe=0
+	while :; do
+		stamp=$(now)
+		if tunnel || permitted; then
+			status=$("$detect") || status=
+			observe "$status"
+			if permitted; then
+				recover "$status"
+			else
+				reason=
+				echo paused > "$dir/state"
+			fi
+		else
+			reason=
+			rm -f "$dir/devices" "$dir/state"
+		fi
+		sleep 15
+	done
+}
+main

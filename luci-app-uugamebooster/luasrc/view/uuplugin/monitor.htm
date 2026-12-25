@@ -1,0 +1,95 @@
+<style>
+#uu-monitor {width:100%; min-width:0; max-width:66em}
+#uu-monitor .uu-grid {display:grid; grid-template-columns:repeat(auto-fit,minmax(9em,1fr)); gap:.8em; margin:1em 0}
+#uu-monitor .uu-grid div {border:1px solid rgba(128,128,128,.28); border-radius:.45em; padding:.9em}
+#uu-monitor strong {display:block; font-size:1.3em; margin-top:.35em}
+#uu-monitor .uu-up {color:#16836b}
+#uu-monitor .uu-down {color:#3476cf}
+#uu-monitor canvas {display:block;width:100%;height:132px}
+#uu-monitor table {width:100%;margin:.6em 0 1.2em}
+#uu-monitor td,#uu-monitor th {text-align:left;padding:.45em .6em;white-space:nowrap}
+#uu-monitor .uu-scroll {overflow-x:auto}
+</style>
+<div id="uu-monitor">
+<div id="uu-guard-state"></div>
+<div class="uu-grid">
+<div>加速设备<strong id="uu-count">—</strong></div>
+<div class="uu-up">↑ 上传<strong id="uu-up">—</strong></div>
+<div class="uu-down">↓ 下载<strong id="uu-down">—</strong></div>
+<div>隧道累计收发<strong id="uu-total">—</strong></div>
+</div>
+<div id="uu-chart-wrap" hidden>
+<small id="uu-scale"></small>
+<canvas id="uu-chart" width="960" height="210" aria-label="近一分钟的隧道上传及下载速度"></canvas>
+</div>
+<div class="uu-scroll">
+<table><thead><tr><th>设备</th><th>IPv4</th><th>MAC</th><th>观察到的加速时长</th></tr></thead><tbody id="uu-devices"></tbody></table>
+<table><thead><tr><th>隧道</th><th>上传速度</th><th>下载速度</th><th>累计上传</th><th>累计下载</th></tr></thead><tbody id="uu-links"></tbody></table>
+</div>
+<p id="uu-recovery"></p>
+<small>时长从后台首次检测到设备加速时开始估算。流量按当前 tun16 系列接口统计，接口重建后重新计数。多个设备共享隧道时无法单独计量。图表仅保留页面打开期间最近一分钟的采样。</small>
+</div>
+<script>
+(function(){
+	var last={}, samples=[], prevTime=0, signature='';
+	function el(id){return document.getElementById('uu-'+id);}
+	function put(id,t){el(id).textContent=t;}
+	function bytes(n){
+		var k=0,u=['B','KiB','MiB','GiB','TiB'];
+		while(n>=1024 && k<4){n/=1024;k++;}
+		return n.toFixed(k?1:0)+' '+u[k];
+	}
+	function speed(n){return n==null?'—':bytes(n)+'/s';}
+	function duration(t){
+		if(t==null)return '采样中';
+		return [Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(function(n){return (n<10?'0':'')+n;}).join(':');
+	}
+	function row(id,values){
+		var r=el(id).insertRow();
+		values.forEach(function(v){r.insertCell().textContent=v;});
+	}
+	function plot(now){
+		var canvas=el('chart'), c=canvas.getContext('2d'), w=canvas.width,h=canvas.height, peak=1024;
+		c.clearRect(0,0,w,h);
+		samples.forEach(function(s){peak=Math.max(peak,s.tx,s.rx);});
+		put('scale','近 60 秒　纵轴上限 '+speed(peak));
+		c.strokeStyle='rgba(128,128,128,.25)';c.lineWidth=1;
+		for(var y=3;y<h;y+=(h-6)/4){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
+		['tx','rx'].forEach(function(key,i){
+			c.strokeStyle=i?'#3476cf':'#16836b';c.lineWidth=3;c.beginPath();
+			samples.forEach(function(s,j){
+				var x=w*(1-(now-s.time)/60),y=h-3-(h-6)*s[key]/peak;
+				if(!j||s.time-samples[j-1].time>4)c.moveTo(x,y);else c.lineTo(x,y);
+			});c.stroke();
+		});
+	}
+	window.uuMonitor=function(d){
+		var links=Array.isArray(d.links)?d.links:[], devices=Array.isArray(d.devices)?d.devices:[];
+		var now=d.sample||0, dt=now-prevTime, next={}, tx=0,rx=0,total=0;
+		var key=links.map(function(l){return l.id;}).sort().join(',');
+		if(key!==signature||dt<=0||dt>60)samples=[];
+		var valid=links.length>0 && dt>0 && dt<=4 && key===signature;
+		var guardLabel={watching:'监测中',limited:'冷却中',offline:'等待网络恢复',pending:'等待复查',recovering:'恢复中',paused:'已暂停'};
+		put('guard-state','核心已运行 '+(d.running?duration(d.age):'—')+'　·　智能恢复 '+(!d.guard?'未开启':!d.enabled?'服务已禁用':d.stopped?'手动停止，已暂停':devices.length?'加速中，已暂停':guardLabel[d.guard_state]||'等待检测'));
+		put('recovery',d.recovery?'上次恢复记录　'+d.recovery:'本次开机暂无自动恢复记录');
+		put('devices','');put('links','');put('count',devices.length+' 台');
+		devices.forEach(function(dev){row('devices',[dev.name||'未知设备',dev.ip,dev.mac||'—',duration(dev.age)]);});
+		if(!devices.length)row('devices',['暂无加速设备','—','—','—']);
+		links.forEach(function(l){
+			var old=last[l.id],up=null,down=null;
+			if(old&&dt>0&&dt<=4&&l.tx>=old.tx&&l.rx>=old.rx){
+				up=(l.tx-old.tx)/dt;down=(l.rx-old.rx)/dt;tx+=up;rx+=down;
+			}else valid=false;
+			next[l.id]=l;total+=l.tx+l.rx;
+			row('links',[l.name,speed(up),speed(down),bytes(l.tx),bytes(l.rx)]);
+		});
+		if(!links.length)row('links',['暂无隧道数据','—','—','—','—']);
+		put('up',speed(valid?tx:null));put('down',speed(valid?rx:null));put('total',links.length?bytes(total):'—');
+		last=next;prevTime=now;signature=key;
+		if(valid)samples.push({time:now,tx:tx,rx:rx});
+		while(samples.length&&now-samples[0].time>60)samples.shift();
+		el('chart-wrap').hidden=!links.length;
+		if(links.length)plot(now);
+	};
+})();
+</script>

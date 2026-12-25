@@ -33,6 +33,9 @@ jobs:
         run: |
           find luci-app-uugamebooster/luasrc -name '*.lua' -exec luac5.1 -p {} +
           lua5.1 ci/test-log.lua
+          lua5.1 ci/test-monitor.lua
+          node ci/test-monitor.js
+          busybox ash ci/test-guard.sh
           busybox ash ci/test-boot.sh
           busybox ash ci/test-schedule.sh
           busybox ash ci/test-openclash.sh

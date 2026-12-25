@@ -3,6 +3,12 @@ START=99
 USE_PROCD=1
 
 start_service() {
+	if [ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = 1 ]; then
+		procd_open_instance monitor
+		procd_set_param command /usr/libexec/uuplugin/uu-guard
+		procd_set_param respawn
+		procd_close_instance
+	fi
 	[ "$(uci -q get 'uuplugin.@uuplugin[0].core_auto')" = 1 ] ||
 		{ [ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = 1 ] &&
 		  [ "$(uci -q get 'uuplugin.@uuplugin[0].core_cache')" != 0 ]; } || return 0

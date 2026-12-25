@@ -43,6 +43,7 @@ s:tab("build",   translate("What to boost"))
 if #proxies > 0 then s:tab("coexist", translate("Coexistence")) end
 s:tab("devices", translate("Device visibility"))
 -- Modified by ImmortalWrt-uugame: core updates and logs.
+s:tab("monitor", "加速监控")
 s:tab("core", "核心管理")
 s:tab("diagnose", "网络诊断")
 s:tab("logs", "运行日志")
@@ -53,6 +54,13 @@ s:tab("howto",   translate("How to use"))
 o = s:taboption("general", Flag, "enabled", translate("Enable"))
 o.default = 0
 o.rmempty = false
+
+o = s:taboption("general", Flag, "auto_recover", "智能故障恢复",
+	"默认关闭。游戏主机模式下，核心退出或网易控制连接连续中断 2 分钟，网络恢复后尝试启动或重启。加速期间、手动停止后和更新期间跳过。每小时最多 3 次，间隔至少 5 分钟。")
+o.default = "0"
+o.rmempty = false
+o = s:taboption("monitor", DummyValue, "_monitor")
+o.template = "uuplugin/monitor"
 
 o = s:taboption("general", Value, "model", translate("Router name"),
 	translate("Shown in the UU app, so you can tell routers apart. Changing it " ..

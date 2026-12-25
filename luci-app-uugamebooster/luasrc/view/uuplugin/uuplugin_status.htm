@@ -68,6 +68,8 @@ var uuUrl = '<%=url([[admin]], [[services]], [[uuplugin]], [[status]])%>';
 
 // Modified by ImmortalWrt-uugame: distinguish idle OpenClash and update status.
 function uuRender(d) {
+	if (!d) return;
+	if (typeof window.uuMonitor === 'function') { try { window.uuMonitor(d); } catch (err) { console.warn(err); } }
 	var box = document.getElementById("uu-versions");
 	if (box) {
 		box.textContent = "运行版本  " + (d.current || (d.running ? "未知或非通用版" : "未运行")) +
@@ -109,6 +111,8 @@ function uuRender(d) {
 		else
 			svc = '<span class="uu-dot bad"></span><span class="t-bad"><%:Not running%></span>';
 		row('<%:Service%>', svc);
+		row('插件版本', 'LuCI ' + (d.plugin || '未知') + '　网易核心 ' + (d.current || '暂无版本记录'));
+		if (d.started) row('核心启动时间', d.started);
 
 		// The control server address says which NetEase endpoint the tunnel is
 		// talking to, and it changes between sessions.
@@ -136,7 +140,7 @@ function uuRender(d) {
 			'oem-emulated': '<%:vendor build, emulated - consoles, PCs and phones%>',
 			'generic':      '<%:standard build - game consoles only%>'
 		}[d.build] || '';
-		row('<%:Running%>', '<code>' + (d.arch || '?') + '</code>' +
+		row('运行架构', '<code>' + (d.arch || '?') + '</code>' +
 			(buildText ? ' <span class="uu-muted">' + buildText + '</span>' : '') +
 			(d.dnat_fallback ? '<br /><span class="uu-muted"><%:iptables here has no DNAT target; nftables handles the UU DNS redirect instead.%></span>' : ''));
 
@@ -210,10 +214,14 @@ function uuRender(d) {
 //
 // A plain interval starts immediately, survives the apply overlay, and a bad
 // response cannot stop the loop.
+var uuPending = false;
 function uuFetch() {
-	if (document.hidden)
+	if (uuPending || document.hidden)
 		return;                  // no point polling a tab nobody is looking at
 	var x = new XMLHttpRequest();
+	uuPending = true;
+	x.timeout = 8000;
+	x.onloadend = function() { uuPending = false; };
 	x.open('GET', uuUrl + '?_=' + Date.now(), true);
 	x.onload = function() {
 		try {

@@ -551,6 +551,12 @@ start_service() {
 		return 1
 	fi
 
+	if [ "$UU_RECOVERY" = 1 ]; then
+		[ ! -e /var/run/uu-manual-stop ] && [ ! -d /var/tmp/uu-manager/lock ] || return 1
+	else
+		rm -f /var/run/uu-manual-stop
+	fi
+
 	# The uci switch is what says on or off. A takeover from before 2.1 deleted
 	# the boot link, leaving a service that ran until the next reboot.
 	if ! enabled; then
@@ -737,6 +743,7 @@ start_service() {
 }
 
 stop_service() {
+	[ "$UU_RECOVERY" = 1 ] || touch /var/run/uu-manual-stop
 	rm -f /var/run/uuplugin-boot
 	stop_coexistence
 	# PassWall's DNS exemption is ours, not UU's, so it goes on every stop.

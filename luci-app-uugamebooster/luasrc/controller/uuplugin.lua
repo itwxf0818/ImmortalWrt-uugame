@@ -32,7 +32,7 @@ function clear_log()
 end
 
 function core_log()
-	local text = require("luci.sys").exec([[logread | grep -E ' uu-log-view: cleared$|uu-core:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -vE 'https?://|token=|uuid=|password=' | tail -n 80]])
+	local text = require("luci.sys").exec([[logread | grep -E ' uu-log-view: cleared$|uu-core:|uu-guard:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -vE 'https?://|token=|uuid=|password=' | tail -n 80]])
 	text = text:gsub("^.* uu%-log%-view: cleared\n?", "")
 	luci.http.prepare_content("text/plain; charset=utf-8")
 	luci.http.write(text)
@@ -190,6 +190,7 @@ function act_status()
 	-- check that.
 	e.cloud = det:match("cloud=([^\r\n]*)")
 	if e.cloud == "" then e.cloud = nil end
+	if e.build == "generic" and e.cloud and not e.cloud:match(":16000$") then e.cloud = nil end
 	e.ready = (e.running and e.cloud ~= nil)
 	if not e.running then
 		e.phase = "stopped"
@@ -249,8 +250,9 @@ function act_status()
 	end
 
 	-- UU creates one TUN per boosted device (tun163, tun164, ...), so list them all
-	local tun = sys.exec("ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1 | grep -E '^tun' | grep -v '^utun' | tr '\\n' ' '")
+	local tun = sys.exec("ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1 | grep -E '^tun16[0-9]*$' | grep -v '^utun' | tr '\\n' ' '")
 	e.tun = tun and tun:gsub("%s+$", "") or ""
+	require("luci.uu_monitor").populate(e, det, fs, uci)
 
 	luci.http.prepare_content("application/json")
 	luci.http.write_json(e)
