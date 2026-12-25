@@ -309,6 +309,7 @@ const markup = {
 	releases: `<div class="uu-history">
 <h3>插件版本说明</h3>
 <p>这里记录 LuCI 插件的变化。网易加速核心单独更新，当前版本可在“核心管理”中查看。</p>
+<h4>4.0-r3 · 性能与稳定性</h4><p>减少后台重复检查。普通页面每 5 秒刷新，监控和核心管理页保持每秒刷新。连接异常时自动延长重试间隔。</p>
 <h4>4.0-r2 · 界面优化</h4><p>新增侧栏导航、移动端横向标签和深色配色。</p>
 <h4>4.0-r1 · LuCI JS 测试版</h4><p>切换到原生表单，沿用原配置，按类别展示诊断结果。</p>
 <h4>3.3-r1 · 状态与排查</h4>
@@ -461,18 +462,33 @@ const byId = id => root.querySelector("#" + id);
 		el.textContent='';el.appendChild(fragment);
 	}
 
+	let submitting = false;
 	function uuManage(operation) {
+		if (submitting) return;
 		var prompt = {update:'更新会重启 UU，确认继续？',rollback:'切换到上一个缓存版本并重启 UU？自动更新计划会保留。',stop:'停止 UU 会中断当前加速，确认停止？',restart:'重启 UU 会中断当前加速，确认重启？'};
 		if (prompt[operation] && !confirm(prompt[operation])) return;
 		var x = new XMLHttpRequest(), result = byId('uu-result');
 		x.open('POST',endpoint('core'),true);
 		x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+		x.timeout = 15000;
+		x.onloadend = () => { submitting = false; };
 		x.onload = function() {
-			if (x.status !== 200) alert(x.status === 400 ? '请先在基本设置中启用服务' : x.status === 409 ? '已有任务正在执行' : '请求失败，请刷新页面后重试');
+			if (x.status === 200) {
+				try { if (JSON.parse(x.responseText).queued === true) return; }
+				catch (_) { /* A login page is not a successful command. */ }
+			}
+			const messages = {
+				400:'请先在基本设置中启用服务',
+				403:'请检查登录状态和 UU 管理权限',
+				409:'已有任务正在执行'
+			};
+			alert(messages[x.status] || '未确认操作结果，请刷新页面核对状态');
 		};
-		x.onerror = function() { alert('无法连接路由器'); };
+		x.onerror = x.ontimeout = () => alert('未收到路由器响应，请核对状态后再试');
 		result.textContent = '正在提交…';
-		x.send('operation=' + operation + '&token=' + encodeURIComponent(L.env.token));
+		submitting = true;
+		try { x.send('operation=' + operation + '&token=' + encodeURIComponent(L.env.token)); }
+		catch (_) { submitting = false; x.onerror(); }
 	}
 	for (const op of ['check','update','cache','rollback','start','restart','stop'])
 		byId('uu-'+op).onclick = () => uuManage(op);
@@ -636,18 +652,27 @@ return view.extend({
 				map
 			]);
 			const update = bindPanels(root);
-			let failures = 0, pending = false;
+			let failures = 0, pending = false, retryAt = 0, nextIdle = 0, busy = false;
 			function refresh() {
 				if (document.hidden || pending) return;
+				// Keep live chart and core controls responsive. Other tabs only
+				// need a dashboard snapshot every five seconds.
+				const live = panels.monitor.offsetWidth || panels.core.offsetWidth;
+				const now = performance.now();
+				if (now < retryAt) return;
+				if (!live && !busy && !failures && now < nextIdle) return;
+				nextIdle = now + 5000;
 				pending = true;
 				return request.get(endpoint('status'), {timeout:8000}).then(res => {
 					if (!res.ok) throw new Error();
 					const d = res.json();
 					if (!d || !d.phase) throw new Error();
+					busy = !!d.busy;
 					update(d);
 					failures = 0;
 					root.querySelector('#uu-stale').textContent = '';
 				}).catch(() => {
+					retryAt = performance.now() + Math.min(30000, 1000 * Math.pow(2, Math.min(failures, 5)));
 					if (++failures >= 2) root.querySelector('#uu-stale').textContent = '状态刷新失败，请检查连接或重新登录。';
 				}).finally(() => { pending = false; });
 			}

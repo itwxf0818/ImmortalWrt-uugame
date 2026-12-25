@@ -28,17 +28,48 @@ class XHR {
 	send(body){this.body=body;calls.push(this)}
 	reply(s){this.status=200;this.responseText=s;this.onload()}
 }
-const request={async get(url){return {ok:true,json:()=>url.endsWith('/options')?
+let queries=0;
+const request={async get(url){if(url.endsWith("/status"))queries++;return {ok:true,json:()=>url.endsWith('/options')?
 	{proxies:['passwall','openclash','ua3f'].map(id=>({id,label:id}))}:
 	{phase:'ready',ready:true,running:true,cloud:'198.18.0.28:16000',boosted:'192.0.2.1',build:'generic',enabled:true}}}};
-const load = new Function('view','form','uci','poll','request','L','document','E','XMLHttpRequest','confirm',source);
-let refresh;
+const alerts=[];
+const load = new Function('view','form','uci','poll','request','L','document','E','XMLHttpRequest','confirm','alert','performance',source);
+let refresh, time=0;
 const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request,
-	{url:(...a)=>a.join('/'),env:{token:'a+b'}},document,E,XHR,()=>true);
+	{url:(...a)=>a.join('/'),env:{token:'a+b'}},document,E,XHR,()=>true,msg=>alerts.push(msg),{now:()=>time});
 (async()=>{
 	await page.render(await page.load());
 	await new Promise(resolve=>setImmediate(resolve));
 	await refresh();
+	assert.equal(queries,1);
+	const monitor=await fields._monitor.render();
+	monitor.offsetWidth=500;
+	await refresh();
+	assert.equal(queries,2);
+	document.hidden=true;
+	await refresh();
+	assert.equal(queries,2);
+	document.hidden=false;
+	monitor.offsetWidth=0;
+	async function minute(expected) {
+		const start=queries;
+		for(let i=0;i<60;i++){time+=1000;await refresh()}
+		assert.equal(queries-start,expected);
+	}
+	await minute(12);
+	monitor.offsetWidth=500;
+	await minute(60);
+	document.hidden=true;
+	await minute(0);
+	document.hidden=false;
+	const get=request.get;
+	request.get=async()=>{queries++;throw Error()};
+	await minute(6);
+	request.get=get;
+	time+=31000;
+	await refresh();
+	assert.equal(nodes['#uu-stale'].textContent,'');
+	monitor.offsetWidth=0;
 	assert.equal(tabs.length,10);
 	assert(nodes['#uu-status'].textContent.includes('疑似 Fake-IP'));
 	assert(nodes['#uu-status'].textContent.includes('1 台'));
@@ -51,7 +82,7 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	assert.equal(fields.passwall_mode.default,'off');
 	assert.equal(fields.openclash_mode.default,'cooperative');
 	assert.equal(calls[0].url.split('?')[0],'admin/services/uuplugin/logs');
-	calls[0].reply('uu-core: curl: (6) Could not resolve host');
+	calls.shift().reply('uu-core: curl: (6) Could not resolve host');
 	assert(nodes['#uu-log'].textContent.includes('DNS'));
 	for (const [id,op] of [['check','core'],['clear','clearlog'],['diag','diagnose']]) {
 		nodes['#uu-'+id].onclick();
@@ -59,6 +90,19 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 		assert.equal(x.method,'POST');
 		assert(x.url.endsWith('/'+op));
 		assert(x.body.includes('token=a%2Bb'));
+		if(op==='core'){
+			assert.equal(x.timeout,15000);
+			nodes['#uu-check'].onclick();
+			assert.equal(calls.length,0);
+			x.reply('<html>Login</html>');
+			x.onloadend();
+			assert.equal(alerts.length,1);
+			nodes['#uu-check'].onclick();
+			const retry=calls.pop();
+			retry.reply('{"queued":true}');
+			retry.onloadend();
+			assert.equal(alerts.length,1);
+		}
 		if(op==='diagnose'){x.reply('{}');assert(nodes['#uu-diag-note'].textContent.includes('需检查'))}
 	}
 	console.log('Native LuCI JS form, status, logs, management and diagnostics passed');

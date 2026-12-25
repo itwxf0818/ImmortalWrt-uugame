@@ -1,10 +1,12 @@
 # UU 游戏加速器 · ImmortalWrt
 
-**正式版 4.0-r2**　·　ImmortalWrt 25.12.x　·　x86_64　·　APK
+**测试版 4.0-r3**　·　ImmortalWrt 25.12.x　·　x86_64　·　APK
 
 在路由器上管理网易 UU，查看加速设备、隧道流量和网络状态。游戏和设备在手机 UU App 中选择。
 
 [编译与升级](docs/install.md) · [核心更新与回退](docs/core.md) · [故障排查](docs/troubleshooting.md) · [版本记录](CHANGELOG.md)
+
+本分支用于验证待机负载和加速稳定性。正式版仍在 main，测试时请使用 performance-4.0-r3 分支。
 
 ## 第一次使用
 

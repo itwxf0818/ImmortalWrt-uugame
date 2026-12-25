@@ -28,7 +28,7 @@ function M.populate(e, det, fs, uci)
 	local function number(p) return tonumber(read(p):match("^(%d+)")) end
 	local pid = det:match("^ours=(%d+)")
 	local up = tonumber(read("/proc/uptime"):match("^([%d.]+)"))
-	e.plugin = "4.0-r2"
+	e.plugin = "4.0-r3"
 	e.guard = uci:get_first("uuplugin","uuplugin","auto_recover") == "1"
 	e.stopped = fs.access("/var/run/uu-manual-stop") and true or false
 	e.guard_state = read("/var/run/uu-guard/state"):match("^%a+")

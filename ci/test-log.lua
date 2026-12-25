@@ -12,7 +12,36 @@ package.loaded["luci.sys"] = {
 }
 dofile("luci-app-uugamebooster/luasrc/controller/uuplugin.lua")
 local ctl = luci.controller.uuplugin
+local access = "none"
+local ctx = {authsession="test"}
+package.loaded["luci.dispatcher"] = {context=ctx}
+package.loaded["luci.util"] = {ubus=function(service, method, args)
+	assert(service=="session" and method=="access" and args.ubus_rpc_session=="test")
+	assert(args.scope=="uci" and args.object=="uuplugin")
+	if access=="offline" then error("offline") end
+	return {access=access=="write" or access=="read" and args["function"]=="read"}
+end}
+local code
+http.status=function(n) code=n end
+for _,role in ipairs({"offline","none","read"}) do
+	access=role
+	for _,fn in ipairs({ctl.clear_log,ctl.core_action,ctl.options,ctl.core_log,ctl.diagnose,ctl.act_status}) do
+		if role~="read" or fn==ctl.clear_log or fn==ctl.core_action then
+			code=nil
+			fn()
+			assert(code==403)
+		end
+	end
+end
+access="write"
+ctx.authsession=nil
+code=nil
 ctl.clear_log()
+assert(code==403)
+ctx.authsession="test"
+print("Session and per-action permissions passed")
+ctl.clear_log()
+access="read"
 local marker = "Fri user.notice uu-log-view: cleared\n"
 input = "old\n"
 ctl.core_log()
@@ -43,6 +72,7 @@ ctl.diagnose()
 assert(result.connected and result.running and not result.tunnel and not result.boosted)
 assert(result.sn and result.keep_sn and not result.uuid and not result.keep_uuid)
 for _, v in pairs(result) do assert(type(v) == "boolean") end
+access="write"
 http.formvalue = function() return "restart;id" end
 http.status = function(code) result = code end
 ctl.core_action()

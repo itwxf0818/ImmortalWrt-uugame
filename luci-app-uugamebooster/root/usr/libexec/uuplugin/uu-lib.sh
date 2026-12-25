@@ -86,7 +86,7 @@ boosted_ips() {
 	# Delegated to uu-detect so the status page and this daemon can never
 	# disagree about what counts as boosted - including the device
 	# black/whitelist, which is applied there.
-	"$DETECT" 2>/dev/null | sed -n 's/^boosted=//p' | tr ' ' '\n' | grep -v '^$'
+	"$DETECT" devices 2>/dev/null
 }
 
 # Anything named utun belongs to OpenClash, so it is never a candidate.

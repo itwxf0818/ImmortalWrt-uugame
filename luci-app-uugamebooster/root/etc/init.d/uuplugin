@@ -162,7 +162,7 @@ fetch_meta() {
 	local url="$1&output=text" out
 	local response
 	response=$(mktemp /tmp/uu-meta.XXXXXX) || return 1
-	if download_https --connect-timeout 10 --max-time 30 \
+	if download_https --max-filesize 16384 --connect-timeout 10 --max-time 30 \
 		-H "Accept:text/plain" "$url" -o "$response"; then
 		out=$(cat "$response")
 	fi
@@ -182,7 +182,7 @@ download_https() {
 	if [ "${UU_BOOT_DOWNLOAD:-0}" = 1 ]; then
 		set -- --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 90 "$@"
 	fi
-	curl -fsSL --proto '=https' --proto-redir '=https' "$@"
+	curl -q -g -fsSL --proto '=https' --proto-redir '=https' "$@"
 }
 
 fetch_file() {
@@ -192,7 +192,7 @@ fetch_file() {
 		https://*) ;;
 		*) return 1 ;;
 	esac
-	download_https --connect-timeout 15 \
+	download_https --max-filesize 67108864 --connect-timeout 15 \
 		--max-time 180 "$url" -o "$dest" && [ -s "$dest" ]
 }
 
@@ -209,6 +209,67 @@ restore_guardian() {
 	uu_log "Restored UU's own guardian; no emulation wrapper is needed here."
 }
 
+# Stage on the destination filesystem. Never mark an incomplete install
+# runnable. Leave unrelated files (notably the emulator) untouched.
+install_oem_archive() (
+	umask 077
+	local work got name file
+	printf '%s\n' "$2" | grep -Eq '^[0-9a-f]{32}$' || exit 1
+	work=$(mktemp -d "$OEM_DIR/.install.XXXXXX") || exit 1
+	trap 'rm -rf "$work"' EXIT
+	trap 'exit 1' INT TERM HUP
+	fetch_file "$1" "$work/archive" || exit 1
+	got=$(md5sum "$work/archive" | cut -d' ' -f1)
+	[ "$got" = "$2" ] || exit 1
+	tar -tzf "$work/archive" > "$work/list" || exit 1
+	mkdir "$work/new" || exit 1
+	for file in uu.conf xuplugin-guardian xtables-nft-multi uuplugin; do
+		name=$(awk -v f="$file" '$0==f || $0=="./"f {print}' "$work/list")
+		if [ "$file" = xtables-nft-multi ] && [ -z "$name" ]; then continue; fi
+		case "$name" in "$file"|"./$file") ;; *) exit 1;; esac
+		(ulimit -f 65536 && tar -xzOf "$work/archive" "$name") > "$work/new/$file" || exit 1
+		[ -s "$work/new/$file" ] || exit 1
+		[ "$file" = uu.conf ] || chmod 700 "$work/new/$file" || exit 1
+	done
+	case "$(elf_arch "$work/new/uuplugin")" in x86_64|aarch64) ;; *) exit 1;; esac
+	for file in uu.conf xuplugin-guardian xtables-nft-multi uuplugin; do
+		[ -f "$work/new/$file" ] || continue
+		[ ! -d "$OEM_DIR/$file" ] || exit 1
+		mv -f "$work/new/$file" "$OEM_DIR/$file" || exit 1
+	done
+)
+
+install_oem_libraries() (
+	local work pkg got
+	work=$(mktemp -d /tmp/uu-libs.XXXXXX) || exit 1
+	trap 'rm -rf "$work"' EXIT
+	trap 'exit 1' INT TERM HUP
+	for pkg in $OEM_LIBS; do
+		fetch_file "$OEM_LIB_BASE/$pkg" "$work/$pkg" || {
+			uu_log "ERROR: could not download $pkg"; exit 1; }
+
+		case "$pkg" in
+			libc_1.2.4-4_aarch64_generic.ipk)
+				got=b42913a427bca1e697b22d1e353476c4cf4217fca640a40c36a39a2d166f4e05 ;;
+			libgcc1_12.3.0-4_aarch64_generic.ipk)
+				got=6ac51c299fa75de5964c8b1ac87d476bcfd1d28af2d693c30d1e463baae80a9d ;;
+			libstdcpp6_12.3.0-4_aarch64_generic.ipk)
+				got=3f174e78dead3941736971da0bd99a2b4dd0b3411bbd6ea4870ae677c49dfef4 ;;
+			*) exit 1 ;;
+		esac
+		if ! printf '%s  %s\n' "$got" "$work/$pkg" | sha256sum -c >/dev/null; then
+			uu_log "ERROR: OEM library checksum mismatch: $pkg"
+			rm -f "$work/$pkg"
+			exit 1
+		fi
+		rm -rf "$work/unpack" && mkdir -p "$work/unpack"
+		tar xzf "$work/$pkg" -C "$work/unpack" 2>/dev/null || exit 1
+		tar xzf "$work/unpack"/data.tar.gz -C "$OEM_SYSROOT" 2>/dev/null || exit 1
+		rm -f "$work/$pkg"
+	done
+	rm -rf "$work/unpack"
+)
+
 # Sets OEM_MODE to "native" or "emulated" on success.
 prepare_oem() {
 	local type="$1" pkg got meta purl pmd5 bin_arch
@@ -218,7 +279,7 @@ prepare_oem() {
 		""|auto|oem) type="$OEM_DEFAULT_MODEL" ;;
 	esac
 
-	mkdir -p "$OEM_DIR"
+	[ ! -L "$OEM_DIR" ] && mkdir -p "$OEM_DIR" || return 1
 
 	# 1. the OEM plugin itself. It comes first because its ELF header decides
 	#    everything else: on a router of the same architecture it simply runs,
@@ -232,14 +293,10 @@ prepare_oem() {
 			http://*|https://*) ;;
 			*) uu_log "ERROR: no OEM build for model '$type'."; return 1 ;;
 		esac
-		fetch_file "$purl" /tmp/oem.tar.gz || { uu_log "ERROR: download failed."; return 1; }
-		got=$(md5sum /tmp/oem.tar.gz 2>/dev/null | awk '{print $1}')
-		if [ "$got" != "$pmd5" ]; then
-			uu_log "ERROR: OEM checksum mismatch."; rm -f /tmp/oem.tar.gz; return 1
-		fi
-		tar zxf /tmp/oem.tar.gz -C "$OEM_DIR" 2>/dev/null
-		rm -f /tmp/oem.tar.gz
-		chmod +x "$OEM_DIR/uuplugin" 2>/dev/null
+		install_oem_archive "$purl" "$pmd5" || {
+			uu_log "ERROR: OEM download, checksum or extraction failed."
+			return 1
+		}
 	fi
 	[ -x "$OEM_DIR/uuplugin" ] || {
 		uu_log "ERROR: $OEM_DIR/uuplugin is missing after download."; return 1; }
@@ -285,30 +342,7 @@ prepare_oem() {
 	#    pre-C++11 std::string ABI, which this libstdc++ still exports.
 	if [ ! -f "$OEM_SYSROOT/.verified-libs" ]; then
 		uu_log "Building aarch64 sysroot..."
-		for pkg in $OEM_LIBS; do
-			fetch_file "$OEM_LIB_BASE/$pkg" "/tmp/$pkg" || {
-				uu_log "ERROR: could not download $pkg"; return 1; }
-
-			case "$pkg" in
-				libc_1.2.4-4_aarch64_generic.ipk)
-					got=b42913a427bca1e697b22d1e353476c4cf4217fca640a40c36a39a2d166f4e05 ;;
-				libgcc1_12.3.0-4_aarch64_generic.ipk)
-					got=6ac51c299fa75de5964c8b1ac87d476bcfd1d28af2d693c30d1e463baae80a9d ;;
-				libstdcpp6_12.3.0-4_aarch64_generic.ipk)
-					got=3f174e78dead3941736971da0bd99a2b4dd0b3411bbd6ea4870ae677c49dfef4 ;;
-				*) return 1 ;;
-			esac
-			if ! printf '%s  %s\n' "$got" "/tmp/$pkg" | sha256sum -c >/dev/null; then
-				uu_log "ERROR: OEM library checksum mismatch: $pkg"
-				rm -f "/tmp/$pkg"
-				return 1
-			fi
-			rm -rf /tmp/oemx && mkdir -p /tmp/oemx
-			tar xzf "/tmp/$pkg" -C /tmp/oemx 2>/dev/null || return 1
-			tar xzf /tmp/oemx/data.tar.gz -C "$OEM_SYSROOT" 2>/dev/null || return 1
-			rm -f "/tmp/$pkg"
-		done
-		rm -rf /tmp/oemx
+		install_oem_libraries || return 1
 		[ -e "$OEM_SYSROOT/lib/libc.so" ] || \
 			ln -sf ld-musl-aarch64.so.1 "$OEM_SYSROOT/lib/libc.so" || return 1
 		: > "$OEM_SYSROOT/.verified-libs" || return 1

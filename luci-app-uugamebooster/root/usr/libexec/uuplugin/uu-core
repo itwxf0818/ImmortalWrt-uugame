@@ -31,7 +31,7 @@ fetch() {
 	if [ "$action" = boot ]; then
 		set -- "$@" --retry 12 --retry-all-errors --retry-delay 5 --retry-max-time 90
 	fi
-	curl -g -fsS --proto '=https' "$@" -H 'Accept: text/plain' -o "$dest" "$url"
+	curl -q -g -fsS --proto '=https' "$@" -H 'Accept: text/plain' -o "$dest" "$url"
 }
 version() {
 	# Keep the original signed URL for curl, but validate its path separately.

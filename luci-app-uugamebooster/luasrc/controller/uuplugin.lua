@@ -1,14 +1,30 @@
 module("luci.controller.uuplugin", package.seeall)
 
 -- Modified by ImmortalWrt-uugame: authenticated core controls and filtered logs.
+-- LuCI authenticates the session and checks POST tokens. Enforce the
+-- package's UCI access level for direct API calls as well as the menu.
+local function allowed(level)
+	local sid = require("luci.dispatcher").context.authsession
+	if type(sid) == "string" and sid ~= "" then
+		local ok, res = pcall(require("luci.util").ubus, "session", "access", {
+			ubus_rpc_session = sid, scope = "uci", object = "uuplugin",
+			["function"] = level
+		})
+		if ok and type(res) == "table" and res.access == true then return true end
+	end
+	require("luci.http").status(403, "Forbidden")
+	return false
+end
+
 function core_action()
+	if not allowed("write") then return end
 	local http = require "luci.http"
 	local action = http.formvalue("operation")
 	local service = {start=true, stop=true, restart=true}
 	local core = {check=true, update=true, cache=true, rollback=true}
 	if not service[action] and not core[action] then http.status(400, "Invalid operation"); return end
 	local sys = require "luci.sys"
-	if nixio.fs.access("/var/tmp/uu-manager/lock") then http.status(409, "Busy"); return end
+	if require("nixio.fs").access("/var/tmp/uu-manager/lock") then http.status(409, "Busy"); return end
 	local command = service[action] and "/etc/init.d/uuplugin " or "/usr/libexec/uuplugin/uu-core "
 	if service[action] and action ~= "stop" and require("luci.model.uci").cursor():get_first("uuplugin","uuplugin","enabled") ~= "1" then
 		http.status(400, "Disabled")
@@ -22,6 +38,7 @@ end
 -- Mark the boundary in the same ring buffer. When it rotates out, all
 -- older entries are already gone. Never clear the shared system log.
 function clear_log()
+	if not allowed("write") then return end
 	local http = require "luci.http"
 	if require("luci.sys").call("logger -t uu-log-view cleared") ~= 0 then
 		http.status(500, "Cannot mark log")
@@ -32,6 +49,7 @@ function clear_log()
 end
 
 function core_log()
+	if not allowed("read") then return end
 	local text = require("luci.sys").exec([[logread | grep -E ' uu-log-view: cleared$|uu-core:|uu-guard:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -viE 'https?://|token=|uuid=|password=|key[12]=' | tail -n 80]])
 	text = text:gsub("^.* uu%-log%-view: cleared\n?", "")
 	luci.http.prepare_content("text/plain; charset=utf-8")
@@ -40,6 +58,7 @@ end
 
 -- Return only booleans, never identity data, backup paths or signed URLs.
 function diagnose()
+	if not allowed("read") then return end
 	local http, sys, fs = require "luci.http", require "luci.sys", require "nixio.fs"
 	local d = {}
 	local function present(path)
@@ -53,7 +72,7 @@ function diagnose()
 	d.tun = fs.access("/dev/net/tun") and true or false
 	d.route = sys.call("ip route show default | grep -q '^default'") == 0
 	d.dns = sys.call("timeout 5 nslookup router.uu.163.com >/dev/null 2>&1") == 0
-	d.api = sys.call([[curl -fsS --max-time 8 --max-filesize 4096 --proto '=https' 'https://router.uu.163.com/api/plugin?type=openwrt-x86_64&output=text' 2>/dev/null | grep -q '/uuplugin/openwrt-x86_64/v']]) == 0
+	d.api = sys.call([[curl -q -fsS --max-time 8 --max-filesize 4096 --proto '=https' 'https://router.uu.163.com/api/plugin?type=openwrt-x86_64&output=text' 2>/dev/null | grep -q '/uuplugin/openwrt-x86_64/v']]) == 0
 	local det = sys.exec("/usr/libexec/uuplugin/uu-detect 2>/dev/null")
 	d.running = det:match("ours=%d+") ~= nil
 	d.connected = det:match("cloud=[^\r\n]+:16000") ~= nil
@@ -120,8 +139,10 @@ function index()
 		return
 	end
 
-	entry({"admin", "services", "uuplugin"}, view("uuplugin"),
-		_("UU Game Booster"), 99).dependent = true
+	local page = entry({"admin", "services", "uuplugin"}, view("uuplugin"),
+		_("UU Game Booster"), 99)
+	page.dependent = true
+	page.acl_depends = { "luci-app-uugamebooster" }
 	entry({"admin", "services", "uuplugin", "options"}, call("options")).leaf = true
 	entry({"admin", "services", "uuplugin", "core"}, post("core_action")).leaf = true
 	entry({"admin", "services", "uuplugin", "diagnose"}, post("diagnose")).leaf = true
@@ -172,6 +193,7 @@ end
 
 -- Only expose display names and option keys. Keep paths server-side.
 function options()
+	if not allowed("read") then return end
 	local http = require "luci.http"
 	local fs = require "nixio.fs"
 	local uci = require("luci.model.uci").cursor()
@@ -190,6 +212,7 @@ function options()
 end
 
 function act_status()
+	if not allowed("read") then return end
 	local sys = require "luci.sys"
 	local fs  = require "nixio.fs"
 	local uci = require "luci.model.uci".cursor()

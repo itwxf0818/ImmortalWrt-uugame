@@ -5,7 +5,7 @@ dir=/var/run/uu-guard
 detect=/usr/libexec/uuplugin/uu-detect
 init=/etc/init.d/uuplugin
 cfg() { uci -q get "uuplugin.@uuplugin[0].$1" || :; }
-now() { cut -d. -f1 /proc/uptime; }
+now() { read -r stamp rest < /proc/uptime || return 1; stamp=${stamp%%.*}; }
 tunnel() {
 	for t in /sys/class/net/tun16*; do [ ! -e "$t" ] || return 0; done
 	return 1
@@ -44,7 +44,7 @@ fault() {
 	fi
 }
 online() {
-	curl -fsS --max-filesize 4096 --connect-timeout 4 --max-time 8 --proto '=https' \
+	curl -q -fsS --max-filesize 4096 --connect-timeout 4 --max-time 8 --proto '=https' \
 		'https://router.uu.163.com/api/plugin?type=openwrt-x86_64&output=text' 2>/dev/null |
 		grep -q '/uuplugin/openwrt-x86_64/v'
 }
@@ -89,8 +89,8 @@ main() {
 	trap 'exit 1' HUP INT TERM
 	reason= probe=0
 	while :; do
-		stamp=$(now)
 		if tunnel || permitted; then
+			now || exit 1
 			status=$("$detect") || status=
 			observe "$status"
 			if permitted; then
@@ -101,7 +101,9 @@ main() {
 			fi
 		else
 			reason=
-			rm -f "$dir/devices" "$dir/state"
+			if [ -e "$dir/devices" ] || [ -e "$dir/state" ]; then
+				rm -f "$dir/devices" "$dir/state"
+			fi
 		fi
 		sleep 15
 	done
