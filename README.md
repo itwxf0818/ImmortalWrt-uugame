@@ -1,4 +1,4 @@
-# UU 游戏加速器 · 4.0-r1 · 原生 LuCI JS 测试版
+# UU 游戏加速器 · 4.0-r2 · 原生 LuCI JS 测试版
 
 新页面采用 LuCI JS view、form 和 UCI，保留 Lua 数据接口与原有服务。旧 CBI 和模板仅保留在源码中作对照，APK 不再安装。现有 3.3 用户可继续使用 independent。两版同包名，不能并装。
 

@@ -89,51 +89,10 @@ function settings(proxies, panels) {
 }
 
 // Only static markup. Runtime values are assigned via textContent.
-const styles = `/* Scoped to the UU map. Leave tab visibility and dependencies to LuCI. */
-#cbi-uuplugin,.uu-shell {
- --uu-line:rgba(117,143,165,.25);--uu-soft:rgba(125,151,174,.075);
- --uu-accent:#1766c4;--uu-ok:#08765c;--uu-error:#bf4236;--uu-warn:#a45510;
- font-variant-numeric:tabular-nums
-}
-#uu-status {line-height:1.55;overflow-wrap:anywhere}
-#uu-status .uu-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:8px 0 12px}
-#uu-status .uu-tile {position:relative;padding:16px;border:1px solid var(--uu-line);border-radius:14px;background:var(--uu-soft);min-width:0}
-#uu-status .uu-tile:first-child {background:linear-gradient(115deg,#113860,#125bb4);color:#fff;border-color:transparent}
-#uu-status .uu-tile strong {display:block;font-size:1.46em;line-height:1.35;margin:.45em 0 .25em;color:inherit}
-#uu-status .uu-tile .uu-good,.uu-shell .uu-ok {color:var(--uu-ok)}
-#uu-status .uu-tile .uu-warn {color:var(--uu-warn)}
-#uu-status .uu-tile .uu-bad,.uu-shell .uu-problem {color:var(--uu-error)}
-#uu-status .uu-tile:first-child strong {color:white}
-#uu-status .uu-tile:first-child strong:before {content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:#c9d8ed;margin:0 10px 3px 0}
-#uu-status .uu-tile:first-child strong.uu-good:before {background:#52f2be;box-shadow:0 0 0 4px #52f2be22}
-#uu-status .uu-tile:first-child strong.uu-bad:before {background:#ff9389}
-#uu-status .uu-tile:first-child strong.uu-warn:before {background:#ffd27e}
-#uu-status .uu-sub {opacity:.85;font-size:.94em}
-#uu-status .uu-ico {float:right;font:600 14px/24px system-ui;text-align:center;width:28px;background:#478ee019;border-radius:7px;color:var(--uu-accent)}
-#uu-status .uu-tile:first-child .uu-ico {background:#ffffff21;color:white}
-#uu-status .uu-chip {display:inline-block;padding:4px 12px;margin:0 6px 6px 0;background:var(--uu-soft);border-radius:16px}
-#uu-status .uu-alert {padding:10px 14px;margin:.4em 0;border-left:3px solid #c67823;background:rgba(205,133,20,.09)}
+const styles = `
 .uu-history {width:100%;min-width:0;line-height:1.7}
 .uu-history h4 {margin:1em 0 .4em;border-left:3px solid #367acb;padding-left:.65em}
 .uu-history ul {padding-left:1.6em;list-style:disc}
-
-.uu-shell {line-height:1.6;min-width:0}
-.uu-shell .cbi-tabmenu {display:flex;flex-wrap:wrap;gap:6px;border:0;padding:6px;background:var(--uu-soft);border-radius:12px;margin:16px 0}
-.uu-shell .cbi-tabmenu li {margin:0;border:none;padding:0;background:none;float:none}
-.uu-shell .cbi-tabmenu li a {display:block;padding:7px 12px;border-radius:8px;color:inherit}
-.uu-shell .cbi-tabmenu li.cbi-tab a {color:white;background:#195fb8;text-shadow:none}
-.uu-shell .cbi-button {border-radius:7px;min-height:32px}
-.uu-shell .uu-panel {width:100%;min-width:0;padding:12px 0;overflow-wrap:anywhere}
-.uu-shell .cbi-value-description {line-height:1.7}
-.uu-shell #uu-monitor {max-width:none}
-.uu-shell #uu-diag-list td {padding:10px;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--uu-line)}
-.uu-shell #uu-diag-list td:first-child {width:42%}
-.uu-shell #uu-diag-note {margin-left:8px}
-.uu-shell #uu-diag-list .uu-group {font-weight:600;background:var(--uu-soft)}
-.uu-shell #uu-stale {color:var(--uu-warn)}
-@media(max-width:920px){#uu-status .uu-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:560px){#uu-status .uu-tile{padding:10px}#uu-status .uu-ico{display:none}.uu-shell .cbi-tabmenu li a{padding:6px}.uu-shell .cbi-tabmenu{gap:2px}.uu-shell .cbi-button{margin-bottom:5px}}
-@media(prefers-color-scheme:dark){.uu-shell{--uu-ok:#159a78;--uu-error:#e15a50}}
 
 #uu-log-view {width:100%;min-width:0}
 #uu-log {max-height:30em;overflow:auto;border:1px solid rgba(128,128,128,.3);border-radius:6px}
@@ -156,6 +115,128 @@ const styles = `/* Scoped to the UU map. Leave tab visibility and dependencies t
 #uu-monitor table {width:100%;margin:.6em 0 1.2em}
 #uu-monitor td,#uu-monitor th {text-align:left;padding:.45em .6em;white-space:nowrap}
 #uu-monitor .uu-scroll {overflow-x:auto}
+.uu-shell {
+ --uu-line:#e4eaf0;--uu-soft:#f3f7fa;--uu-accent:#007c72;--uu-ok:#008268;--uu-error:#c03639;--uu-warn:#ab5706;
+ --uu-ink:#142b40;--uu-muted:#586e81;--uu-paper:#fff;--uu-mint:#def7ef;
+ color:var(--uu-ink);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;
+ background:var(--uu-soft);padding:20px;border-radius:20px;min-width:0;container-type:inline-size
+}
+.uu-shell * {box-sizing:border-box}
+.uu-shell .uu-banner {border-radius:16px 16px 0 0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 85% 120%,#116b72,transparent 55%),linear-gradient(107deg,#102038,#113349);padding:28px 32px}
+.uu-shell .uu-banner h2 {font:bold 26px/1.35 system-ui,"Microsoft YaHei",sans-serif;color:white;letter-spacing:.02em;background:none;border:0;margin:0;padding:0;position:relative;display:flex;align-items:center;gap:12px}
+.uu-shell .uu-banner h2:before {content:"";display:block;width:36px;height:36px;border-radius:11px;background:#47efc8 var(--flash) center / 25px no-repeat}
+.uu-shell .uu-art {position:absolute;right:0;top:0;height:100%;width:53%;background:var(--pad) right center / auto 100% no-repeat}
+.uu-shell #uu-status {border-radius:0 0 16px 16px;background:var(--uu-paper);box-shadow:0 3px 12px #0b263509;margin-bottom:18px;overflow-wrap:anywhere}
+#uu-status .uu-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:22px 0}
+#uu-status .uu-tile {padding:0 22px;min-width:0}
+#uu-status .uu-tile+.uu-tile {border-left:1px solid var(--uu-line)}
+#uu-status .uu-tile strong {display:block;font-size:21px;letter-spacing:-.02em;margin:5px 0 2px;color:var(--uu-ink)}
+#uu-status .uu-sub {color:var(--uu-muted);font-size:12px}
+#uu-status .uu-tile .uu-good,.uu-shell .uu-ok {color:var(--uu-ok)}
+#uu-status .uu-tile .uu-warn {color:var(--uu-warn)}
+#uu-status .uu-tile .uu-bad,.uu-shell .uu-problem {color:var(--uu-error)}
+#uu-status .uu-ico {float:right;width:36px;height:36px;border-radius:12px;background:var(--uu-soft);display:grid;place-items:center}
+#uu-status .uu-ico:before,.uu-shell .cbi-tabmenu a:before {content:"";display:inline-block;width:19px;height:19px;flex:none;background:currentColor;mask:var(--symbol) center/contain no-repeat}
+#uu-status .uu-ico {color:var(--uu-accent);background:var(--uu-mint)}
+#uu-status .uu-tile:nth-child(3) .uu-ico {color:#3462c0;background:#e9f0ff}
+#uu-status .uu-tile:nth-child(4) .uu-ico {color:#7754bd;background:#f2ecff}
+.uu-shell #uu-badges {position:relative;display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.uu-shell #uu-badges:empty {display:none}
+.uu-shell .uu-chip {font-size:12px;color:#ebfffd;background:#ffffff12;border:1px solid #ffffff29;border-radius:16px;padding:3px 11px}
+.uu-shell .uu-chip:before {content:"";display:inline-block;width:6px;height:6px;margin:0 7px 2px 0;border-radius:50%;background:#b7c6d4}
+.uu-shell .uu-chip.live:before {background:#53f4c0}
+#uu-status .uu-alert,.uu-shell #uu-stale:not(:empty) {padding:10px 22px;background:#ffae2417;color:var(--uu-warn)}
+#cbi-uuplugin {margin:0;padding:0;background:none;border:none;box-shadow:none}
+#cbi-uuplugin-uuplugin {display:grid;grid-template-columns:180px minmax(0,1fr);gap:16px;align-items:start;background:none;border:0;padding:0;margin:0;box-shadow:none}
+#cbi-uuplugin-uuplugin:before,#cbi-uuplugin-uuplugin:after {display:none}
+#cbi-uuplugin .cbi-tabmenu,#cbi-uuplugin .cbi-section-node {background:var(--uu-paper);border:1px solid var(--uu-line);border-radius:16px;box-shadow:0 3px 12px #0b263506;margin:0;min-width:0}
+#cbi-uuplugin .cbi-tabmenu {display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:4px;padding:10px;float:none;height:auto}
+#cbi-uuplugin .cbi-tabmenu li {display:block;flex:none;height:auto;max-width:none;background:none;border:0;float:none;list-style:none;padding:0;margin:0;top:auto}
+#cbi-uuplugin .cbi-tabmenu li a {display:flex;align-items:center;gap:12px;padding:10px 14px;color:var(--uu-muted);border:0;border-radius:10px;font-size:14px;white-space:nowrap;text-shadow:none;text-decoration:none;line-height:22px;background:none}
+#cbi-uuplugin .cbi-tabmenu li a:hover {background:var(--uu-soft)}
+#cbi-uuplugin .cbi-tabmenu li.cbi-tab a {background:var(--uu-mint);color:var(--uu-accent);font-weight:650}
+#cbi-uuplugin .cbi-section-node {padding:20px 26px;overflow:visible}
+#cbi-uuplugin .cbi-section-node>div[data-tab] {background:none;padding:0;border:0}
+#cbi-uuplugin div[data-tab-title]:before {content:attr(data-tab-title);display:block;font-size:18px;line-height:1.5;font-weight:650;padding:0 0 16px;border-bottom:1px solid var(--uu-line)}
+#cbi-uuplugin .cbi-value {background:none;border:0;border-bottom:1px solid var(--uu-line);padding:18px 0;margin:0;position:relative;min-height:0;flex-direction:column;align-items:stretch}
+#cbi-uuplugin .cbi-value:last-child {border:none;padding-bottom:4px}
+#cbi-uuplugin .cbi-value-title {flex:none;float:none;display:block;font-weight:600;font-size:14px;width:auto;text-align:left;margin:0;padding:0;line-height:24px;color:var(--uu-ink)}
+#cbi-uuplugin .cbi-value-field {margin:0;padding:0;min-width:0;display:block;flex:none}
+#cbi-uuplugin .cbi-value-description {color:var(--uu-muted);line-height:1.65;margin:5px 0 0;font-size:13px;padding:0;max-width:52em}
+#cbi-uuplugin .cbi-value-description:before {display:none}
+#cbi-uuplugin .cbi-checkbox {position:absolute;right:1px;top:18px;display:block;width:42px;height:24px;margin:0;padding:0}
+#cbi-uuplugin .cbi-checkbox input[type=checkbox] {position:static;display:block;opacity:1;appearance:none;margin:0;width:42px;height:24px;border:0;box-shadow:none;background:#a5b4c2;border-radius:16px;cursor:pointer;padding:3px}
+#cbi-uuplugin .cbi-checkbox input[type=checkbox]:before {content:"";display:block;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 1px 3px #10243536;transition:transform .16s}
+#cbi-uuplugin .cbi-checkbox input:checked {background:var(--uu-accent)}
+#cbi-uuplugin .cbi-checkbox input:checked:before {transform:translateX(18px)}
+#cbi-uuplugin .cbi-checkbox label {display:none}
+#cbi-uuplugin .cbi-value:has(.cbi-checkbox) {padding-right:58px}
+#cbi-uuplugin :is(input[type=text],input[type=search],select,.cbi-button) {border:1px solid var(--uu-line);border-radius:8px;min-height:36px;padding:6px 12px;background:var(--uu-paper);color:var(--uu-ink);text-shadow:none;box-shadow:none;font:inherit;max-width:100%;margin:0}
+#cbi-uuplugin .cbi-value-field :is(input[type=text],select) {margin:8px 0 0;width: min(100%,310px)}
+#cbi-uuplugin .cbi-button:not(:disabled):hover {border-color:var(--uu-accent);cursor:pointer}
+#cbi-uuplugin .cbi-button-apply {background:var(--uu-accent);color:white}
+#cbi-uuplugin .cbi-button-remove {color:var(--uu-error)}
+#cbi-uuplugin :disabled {opacity:.52;cursor:not-allowed}
+#cbi-uuplugin :focus-visible {outline:2px solid #15aa99;outline-offset:2px}
+.uu-shell .uu-panel {width:100%;min-width:0;padding:16px 0 0;overflow-wrap:anywhere}
+.uu-shell #uu-monitor {max-width:none}
+.uu-shell #uu-diag-list td {padding:10px;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid var(--uu-line)}
+.uu-shell #uu-diag-list td:first-child {width:42%}
+.uu-shell #uu-diag-note {margin-left:8px}
+.uu-shell #uu-diag-list .uu-group {font-weight:600;background:var(--uu-soft)}
+.uu-shell .uu-history h4 {border-color:var(--uu-accent)}
+.uu-shell .uu-history h3 {display:none}
+.uu-shell {--pad:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20525%20136%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22a%22%3E%3Cstop%20stop-color%3D%22%2322f7d5%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2356ffe4%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22b%22%20x2%3D%22.2%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23247384%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23102940%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%0A%3Cg%20fill%3D%22none%22%20stroke%3D%22url(%23a)%22%3E%3Cpath%20opacity%3D%220.1%22%20d%3D%22M0%2054Q125%200%20265%2079T560%2010%22%2F%3E%3Cpath%20opacity%3D%220.127%22%20d%3D%22M0%2063Q125%2011%20265%2083T560%2019%22%2F%3E%3Cpath%20opacity%3D%220.154%22%20d%3D%22M0%2072Q125%2022%20265%2087T560%2028%22%2F%3E%3Cpath%20opacity%3D%220.181%22%20d%3D%22M0%2081Q125%2033%20265%2091T560%2037%22%2F%3E%3Cpath%20opacity%3D%220.20800000000000002%22%20d%3D%22M0%2090Q125%2044%20265%2095T560%2046%22%2F%3E%3Cpath%20opacity%3D%220.23500000000000001%22%20d%3D%22M0%2099Q125%2055%20265%2099T560%2055%22%2F%3E%3Cpath%20opacity%3D%220.262%22%20d%3D%22M0%20108Q125%2066%20265%20103T560%2064%22%2F%3E%3Cpath%20opacity%3D%220.28900000000000003%22%20d%3D%22M0%20117Q125%2077%20265%20107T560%2073%22%2F%3E%3Cpath%20opacity%3D%220.316%22%20d%3D%22M0%20126Q125%2088%20265%20111T560%2082%22%2F%3E%3Cpath%20opacity%3D%220.34299999999999997%22%20d%3D%22M0%20135Q125%2099%20265%20115T560%2091%22%2F%3E%3Cpath%20opacity%3D%220.37%22%20d%3D%22M0%20144Q125%20110%20265%20119T560%20100%22%2F%3E%3Cpath%20opacity%3D%220.397%22%20d%3D%22M0%20153Q125%20121%20265%20123T560%20109%22%2F%3E%3Cpath%20opacity%3D%220.42400000000000004%22%20d%3D%22M0%20162Q125%20132%20265%20127T560%20118%22%2F%3E%0A%3Cpath%20d%3D%22M85%2074L353%2048M170%2099L326%2084M345%2068L525%2030%22%20stroke-width%3D%222%22%2F%3E%3C%2Fg%3E%0A%3Cg%20transform%3D%22translate(348%2065)%20rotate(-13)%22%3E%3Cpath%20id%3D%22p%22%20d%3D%22M-42-35C-70-35-78%2019-80%2035C-82%2057-64%2059-51%2044L-30%2022H30L51%2044C64%2059%2082%2057%2080%2035C78%2019%2070-35%2042-35Z%22%20fill%3D%22%230f233f%22%20stroke%3D%22%2320c9c6%22%20stroke-width%3D%222%22%2F%3E%3Cuse%20href%3D%22%23p%22%20y%3D%22-6%22%20fill%3D%22url(%23b)%22%2F%3E%0A%3Cpath%20d%3D%22M-42-41C-70-41-78%2013-80%2029C-82%2051-64%2053-51%2038L-30%2016H30L51%2038C64%2053%2082%2051%2080%2029C78%2013%2070-41%2042-41Z%22%20fill%3D%22url(%23b)%22%20stroke%3D%22%238affef%22%20stroke-width%3D%222%22%2F%3E%0A%3Cpath%20d%3D%22M-43-23v24m-12-12h24%22%20stroke%3D%22%23abfff2%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%2F%3E%0A%3Cg%20fill%3D%22%2356ffdc%22%3E%3Ccircle%20cx%3D%2245%22%20cy%3D%22-23%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%2245%22%20cy%3D%221%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%22-11%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%2257%22%20cy%3D%22-11%22%20r%3D%224%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%235fe8d9%22%20fill%3D%22%23102841%22%20stroke-width%3D%222%22%3E%3Ccircle%20cx%3D%22-20%22%20cy%3D%221%22%20r%3D%228%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%221%22%20r%3D%228%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M-7-26h14%22%20stroke%3D%22%2398ffef%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20stroke%3D%22%2360fbe3%22%20d%3D%22M207%2036h10m-5-5v10m240%2064h10m-5-5v10%22%20stroke-width%3D%222%22%2F%3E%3Ccircle%20cx%3D%22250%22%20cy%3D%22102%22%20r%3D%223%22%20fill%3D%22%2353ebd3%22%2F%3E%3C%2Fsvg%3E");--flash:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23123347%22%20d%3D%22M14%201%203%2014h8l-1%209%2011-14h-8Z%22%2F%3E%3C%2Fsvg%3E")}
+.uu-shell li[data-tab="general"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M3%207h4m4%200h10M3%2017h10m4%200h4M7%204h4v6H7zM13%2014h4v6h-4z%22%2F%3E%3C%2Fsvg%3E")}
+#uu-status .uu-tile:nth-child(3),.uu-shell li[data-tab="build"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8%206h8q4%200%205%208t-5%202H8q-6%206-5-2t5-8M6%2011h4m-2-2v4m7-2h.1m2-2h.1%22%2F%3E%3C%2Fsvg%3E")}
+.uu-shell li[data-tab="coexist"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M4%207h4q3%200%205%205t5%205h3m-3-3%203%203-3%203M4%2017h4l2-2m4-6%202-2h5m-3-3%203%203-3%203%22%2F%3E%3C%2Fsvg%3E")}
+.uu-shell li[data-tab="devices"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M2%2012Q12-3%2022%2012Q12%2027%202%2012ZM15%2012a3%203%200%201%201-6%200%203%203%200%201%201%206%200%22%2F%3E%3C%2Fsvg%3E")}
+#uu-status .uu-tile:nth-child(1),.uu-shell li[data-tab="monitor"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M2%2013h5l3-9%204%2016%203-7h5%22%2F%3E%3C%2Fsvg%3E")}
+#uu-status .uu-tile:nth-child(4),.uu-shell li[data-tab="core"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M5%205h14v14H5zM9%209h6v6H9zM9%202v3m6-3v3M9%2019v3m6-3v3M2%209h3m-3%206h3m14-6h3m-3%206h3%22%2F%3E%3C%2Fsvg%3E")}
+.uu-shell li[data-tab="diagnose"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M18%2010a7.5%207.5%200%201%201-15%200%207.5%207.5%200%201%201%2015%200M16%2016l5%205m-15-11h2l2-3%202%206%202-3h1%22%2F%3E%3C%2Fsvg%3E")}
+.uu-shell li[data-tab="logs"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M5%203h10l4%204v14H5zM9%209h3m-3%204h6m-6%204h6%22%2F%3E%3C%2Fsvg%3E")}
+.uu-shell li[data-tab="releases"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M12%203%202%208l10%205%2010-5ZM2%2012l10%205%2010-5M2%2016l10%205%2010-5%22%2F%3E%3C%2Fsvg%3E")}
+.uu-shell li[data-tab="howto"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M12%2020Q7%2017%202%2019V5q5-2%2010%201%205-3%2010-1v14q-5-2-10%201V6%22%2F%3E%3C%2Fsvg%3E")}
+#uu-status .uu-tile:nth-child(2),.uu-shell li[data-tab="cloud"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M7%2018a5%205%200%200%201-1-10%207%207%200%200%201%2013%203%204%204%200%200%201-1%208H7Z%22%2F%3E%3C%2Fsvg%3E")}
+@container (max-width:960px){
+ #uu-status .uu-tile{padding:0 14px}
+ #uu-status .uu-ico{height:27px;width:27px;border-radius:8px}
+ #cbi-uuplugin-uuplugin{grid-template-columns:156px minmax(0,1fr);gap:10px}
+}
+@container (max-width:780px){
+ #cbi-uuplugin-uuplugin{display:block}
+ #cbi-uuplugin .cbi-tabmenu{flex-direction:row;flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding:6px;margin:0 0 10px;scrollbar-width:thin}
+ #cbi-uuplugin .cbi-tabmenu li a{padding:7px 10px;gap:6px}
+ #uu-status .uu-grid{grid-template-columns:1fr 1fr;row-gap:16px;padding:16px 0}
+ #uu-status .uu-tile:nth-child(3){border:0}
+ .uu-shell .uu-art{background-position:80% center;width:48%;background-size:auto 80%}
+ .uu-shell .uu-banner{padding:18px}
+}
+@container (max-width:530px){
+ .uu-shell .uu-art{width:39%;background-position:78% center;background-size:auto 63%}
+ .uu-shell .uu-banner h2{font-size:19px;gap:7px}
+ .uu-shell .uu-banner h2:before{width:28px;height:28px;background-size:20px}
+ .uu-shell .uu-banner{padding:15px 12px}
+ .uu-shell #uu-badges{margin-top:9px;max-width:62%}
+ .uu-shell .uu-chip{font-size:11px;padding:2px 6px}
+ #uu-status .uu-tile strong{font-size:17px}
+ #uu-status .uu-sub{font-size:11px}
+ #uu-status .uu-ico{display:none}
+ #cbi-uuplugin .cbi-section-node{padding:15px}
+ #cbi-uuplugin .cbi-value{padding-top:14px;padding-bottom:14px}
+ #cbi-uuplugin .cbi-checkbox{top:14px}
+ #cbi-uuplugin .cbi-button{margin-bottom:4px}
+ #cbi-uuplugin .cbi-tabmenu a:before{display:none}
+}
+@media(max-width:760px){.uu-shell{padding:6px}}
+@media(prefers-color-scheme:dark){
+ .uu-shell{--uu-ink:#edf6ff;--uu-paper:#172738;--uu-muted:#b6cad9;--uu-line:#304356;--uu-soft:#0e1e2d;--uu-accent:#52dec7;--uu-ok:#56dfbf;--uu-mint:#143e40;--uu-error:#ff958c;--uu-warn:#f8ba70;color-scheme:dark}
+ #cbi-uuplugin .cbi-button-apply,#cbi-uuplugin .cbi-checkbox input:checked{background:#007f74}
+ #cbi-uuplugin :is(h3,h4,p,td,th){color:inherit}
+ #cbi-uuplugin tr{background:none}
+ #cbi-uuplugin .uu-ok{color:var(--uu-ok)}
+ #cbi-uuplugin .uu-problem{color:var(--uu-error)}
+}
 `;
 const markup = {
 	logs: `<div id="uu-log-view">
@@ -221,6 +302,7 @@ const markup = {
 	releases: `<div class="uu-history">
 <h3>插件版本说明</h3>
 <p>这里记录 LuCI 插件的变化。网易加速核心单独更新，当前版本可在“核心管理”中查看。</p>
+<h4>4.0-r2 · 界面优化</h4><p>新增侧栏导航、移动端横向标签和深色配色。</p>
 <h4>4.0-r1 · LuCI JS 测试版</h4><p>切换到原生表单，沿用原配置，按类别展示诊断结果。</p>
 <h4>3.3-r1 · 状态与排查</h4>
 <ul><li>状态区汇总服务、网易连接、加速设备及版本。</li>
@@ -342,7 +424,7 @@ const byId = id => root.querySelector("#" + id);
 		var fragment=document.createDocumentFragment(),grid=node(fragment,'div','uu-grid');
 		function tile(label,value,detail,color){
 			var item=node(grid,'div','uu-tile');
-			var icon=node(item,'span','uu-ico',['UU','↗','⌁','◇'][grid.children.length-1]);
+			var icon=node(item,'span','uu-ico');
 			icon.setAttribute('aria-hidden','true');
 			node(item,'span','uu-sub',label);
 			node(item,'strong',color||'',value);
@@ -357,10 +439,12 @@ const byId = id => root.querySelector("#" + id);
 		var ips=(d.boosted||'').split(/\s+/).filter(Boolean);
 		tile('加速设备',ips.length+' 台',ips.length?ips.join('、')+' · '+(d.tun||'等待隧道'):(d.tun||'在 UU App 中选择设备'),ips.length?'uu-good':'');
 		tile('LuCI 插件 '+(d.plugin||''),'核心 '+(d.current||'暂无版本记录'),(d.arch||'')+' · '+({'generic':'游戏主机通用版','oem-native':'厂商版','oem-emulated':'厂商版（模拟运行）'}[d.build]||'等待启动'));
+		var badges=byId('uu-badges');
+		badges.textContent='';
 		if(Array.isArray(d.sync))d.sync.forEach(function(s){
 			var state=s.mode==='off'?'未改动':!s.running?'未运行':s.note==='tun-only'?'仅支持 TUN 模式':
 				s.exempted>0?s.exempted+(s.mode==='bypass'?' 台设备已绕过':' 条例外'):ips.length?'暂无例外':'待机';
-			node(fragment,'span','uu-chip',s.label+' · '+state);
+			node(badges,'span',s.running&&s.mode!=='off'?'uu-chip live':'uu-chip',s.label+' · '+state);
 		});
 		function alertRow(t){node(fragment,'div','uu-alert',t);}
 		if(d.no_bootstart)alertRow('开机启动链接缺失。请在基本设置中保存并应用。');
@@ -535,7 +619,11 @@ return view.extend({
 		return settings(proxies, panels).render().then(map => {
 			const root = E('div', {class:'uu-shell'}, [
 				E('style', {}, [document.createTextNode(styles)]),
-				E('h2', {}, 'UU 游戏加速器'),
+				E('div', {class:'uu-banner'}, [
+					E('div', {class:'uu-art','aria-hidden':'true'}),
+					E('h2', {}, 'UU 游戏加速器'),
+					E('div', {id:'uu-badges'})
+				]),
 				E('div', {id:'uu-stale',role:'status'}),
 				E('div', {id:'uu-status'}, '正在读取运行状态…'),
 				map
