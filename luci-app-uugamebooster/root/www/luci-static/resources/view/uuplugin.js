@@ -119,7 +119,7 @@ const styles = `
  --uu-line:#e4eaf0;--uu-soft:#f3f7fa;--uu-accent:#007c72;--uu-ok:#008268;--uu-error:#c03639;--uu-warn:#ab5706;
  --uu-ink:#142b40;--uu-muted:#586e81;--uu-paper:#fff;--uu-mint:#def7ef;
  color:var(--uu-ink);font:14px/1.6 system-ui,"Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums;
- background:var(--uu-soft);padding:20px;border-radius:20px;min-width:0;container-type:inline-size
+ background:var(--uu-soft);padding:20px;border-radius:20px;min-width:0;width:100%;box-sizing:border-box;container-type:inline-size
 }
 .uu-shell * {box-sizing:border-box}
 .uu-shell .uu-banner {border-radius:16px 16px 0 0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 85% 120%,#116b72,transparent 55%),linear-gradient(107deg,#102038,#113349);padding:28px 32px}
@@ -166,7 +166,8 @@ const styles = `
 #cbi-uuplugin .cbi-value-description:before {display:none}
 #cbi-uuplugin .cbi-checkbox {position:absolute;right:1px;top:18px;display:block;width:42px;height:24px;margin:0;padding:0}
 #cbi-uuplugin .cbi-checkbox input[type=checkbox] {position:static;display:block;opacity:1;appearance:none;margin:0;width:42px;height:24px;border:0;box-shadow:none;background:#a5b4c2;border-radius:16px;cursor:pointer;padding:3px}
-#cbi-uuplugin .cbi-checkbox input[type=checkbox]:before {content:"";display:block;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 1px 3px #10243536;transition:transform .16s}
+#cbi-uuplugin .cbi-checkbox input[type=checkbox]:after {content:none;display:none}
+#cbi-uuplugin .cbi-checkbox input[type=checkbox]:before {content:"";position:static;mask:none;margin:0;border:0;transform:none;display:block;width:18px;height:18px;border-radius:50%;background:white;box-shadow:0 1px 3px #10243536;transition:transform .16s}
 #cbi-uuplugin .cbi-checkbox input:checked {background:var(--uu-accent)}
 #cbi-uuplugin .cbi-checkbox input:checked:before {transform:translateX(18px)}
 #cbi-uuplugin .cbi-checkbox label {display:none}
@@ -186,6 +187,12 @@ const styles = `
 .uu-shell #uu-diag-list .uu-group {font-weight:600;background:var(--uu-soft)}
 .uu-shell .uu-history h4 {border-color:var(--uu-accent)}
 .uu-shell .uu-history h3 {display:none}
+
+#cbi-uuplugin #uu-versions {display:block;margin:12px 0;padding:12px 14px;background:var(--uu-soft);border-radius:10px;white-space:pre-line;line-height:1.85}
+#cbi-uuplugin :is(#uu-source,#uu-cache-info,#uu-checks,#uu-result) {margin:8px 0;line-height:1.8;white-space:pre-line}
+#cbi-uuplugin #uu-result {color:var(--uu-accent);margin-bottom:14px}
+#cbi-uuplugin .uu-panel>.cbi-value:first-child {padding-top:0}
+#cbi-uuplugin .cbi-checkbox input[type=checkbox]:checked:before {transform:translateX(18px)}
 .uu-shell {--pad:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20525%20136%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22a%22%3E%3Cstop%20stop-color%3D%22%2322f7d5%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%2356ffe4%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22b%22%20x2%3D%22.2%22%20y2%3D%221%22%3E%3Cstop%20stop-color%3D%22%23247384%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23102940%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%0A%3Cg%20fill%3D%22none%22%20stroke%3D%22url(%23a)%22%3E%3Cpath%20opacity%3D%220.1%22%20d%3D%22M0%2054Q125%200%20265%2079T560%2010%22%2F%3E%3Cpath%20opacity%3D%220.127%22%20d%3D%22M0%2063Q125%2011%20265%2083T560%2019%22%2F%3E%3Cpath%20opacity%3D%220.154%22%20d%3D%22M0%2072Q125%2022%20265%2087T560%2028%22%2F%3E%3Cpath%20opacity%3D%220.181%22%20d%3D%22M0%2081Q125%2033%20265%2091T560%2037%22%2F%3E%3Cpath%20opacity%3D%220.20800000000000002%22%20d%3D%22M0%2090Q125%2044%20265%2095T560%2046%22%2F%3E%3Cpath%20opacity%3D%220.23500000000000001%22%20d%3D%22M0%2099Q125%2055%20265%2099T560%2055%22%2F%3E%3Cpath%20opacity%3D%220.262%22%20d%3D%22M0%20108Q125%2066%20265%20103T560%2064%22%2F%3E%3Cpath%20opacity%3D%220.28900000000000003%22%20d%3D%22M0%20117Q125%2077%20265%20107T560%2073%22%2F%3E%3Cpath%20opacity%3D%220.316%22%20d%3D%22M0%20126Q125%2088%20265%20111T560%2082%22%2F%3E%3Cpath%20opacity%3D%220.34299999999999997%22%20d%3D%22M0%20135Q125%2099%20265%20115T560%2091%22%2F%3E%3Cpath%20opacity%3D%220.37%22%20d%3D%22M0%20144Q125%20110%20265%20119T560%20100%22%2F%3E%3Cpath%20opacity%3D%220.397%22%20d%3D%22M0%20153Q125%20121%20265%20123T560%20109%22%2F%3E%3Cpath%20opacity%3D%220.42400000000000004%22%20d%3D%22M0%20162Q125%20132%20265%20127T560%20118%22%2F%3E%0A%3Cpath%20d%3D%22M85%2074L353%2048M170%2099L326%2084M345%2068L525%2030%22%20stroke-width%3D%222%22%2F%3E%3C%2Fg%3E%0A%3Cg%20transform%3D%22translate(348%2065)%20rotate(-13)%22%3E%3Cpath%20id%3D%22p%22%20d%3D%22M-42-35C-70-35-78%2019-80%2035C-82%2057-64%2059-51%2044L-30%2022H30L51%2044C64%2059%2082%2057%2080%2035C78%2019%2070-35%2042-35Z%22%20fill%3D%22%230f233f%22%20stroke%3D%22%2320c9c6%22%20stroke-width%3D%222%22%2F%3E%3Cuse%20href%3D%22%23p%22%20y%3D%22-6%22%20fill%3D%22url(%23b)%22%2F%3E%0A%3Cpath%20d%3D%22M-42-41C-70-41-78%2013-80%2029C-82%2051-64%2053-51%2038L-30%2016H30L51%2038C64%2053%2082%2051%2080%2029C78%2013%2070-41%2042-41Z%22%20fill%3D%22url(%23b)%22%20stroke%3D%22%238affef%22%20stroke-width%3D%222%22%2F%3E%0A%3Cpath%20d%3D%22M-43-23v24m-12-12h24%22%20stroke%3D%22%23abfff2%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%2F%3E%0A%3Cg%20fill%3D%22%2356ffdc%22%3E%3Ccircle%20cx%3D%2245%22%20cy%3D%22-23%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%2245%22%20cy%3D%221%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%2233%22%20cy%3D%22-11%22%20r%3D%224%22%2F%3E%3Ccircle%20cx%3D%2257%22%20cy%3D%22-11%22%20r%3D%224%22%2F%3E%3C%2Fg%3E%3Cg%20stroke%3D%22%235fe8d9%22%20fill%3D%22%23102841%22%20stroke-width%3D%222%22%3E%3Ccircle%20cx%3D%22-20%22%20cy%3D%221%22%20r%3D%228%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%221%22%20r%3D%228%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20d%3D%22M-7-26h14%22%20stroke%3D%22%2398ffef%22%20stroke-linecap%3D%22round%22%20stroke-width%3D%224%22%2F%3E%3C%2Fg%3E%0A%3Cpath%20stroke%3D%22%2360fbe3%22%20d%3D%22M207%2036h10m-5-5v10m240%2064h10m-5-5v10%22%20stroke-width%3D%222%22%2F%3E%3Ccircle%20cx%3D%22250%22%20cy%3D%22102%22%20r%3D%223%22%20fill%3D%22%2353ebd3%22%2F%3E%3C%2Fsvg%3E");--flash:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22%23123347%22%20d%3D%22M14%201%203%2014h8l-1%209%2011-14h-8Z%22%2F%3E%3C%2Fsvg%3E")}
 .uu-shell li[data-tab="general"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M3%207h4m4%200h10M3%2017h10m4%200h4M7%204h4v6H7zM13%2014h4v6h-4z%22%2F%3E%3C%2Fsvg%3E")}
 #uu-status .uu-tile:nth-child(3),.uu-shell li[data-tab="build"] {--symbol:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22black%22%20stroke-width%3D%221.8%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%20d%3D%22M8%206h8q4%200%205%208t-5%202H8q-6%206-5-2t5-8M6%2011h4m-2-2v4m7-2h.1m2-2h.1%22%2F%3E%3C%2Fsvg%3E")}
@@ -396,14 +403,14 @@ const byId = id => root.querySelector("#" + id);
 		var box = byId("uu-versions");
 		if (box) {
 			box.textContent = "运行版本  " + (d.current || (d.running ? "未知或非通用版" : "未运行")) +
-				"　　网易 x86_64 最新版本  " + (d.latest || "未查询");
+				"\n网易 x86_64 最新版本  " + (d.latest || "未查询");
 			byId("uu-result").textContent = d.result || "等待检查";
 			byId("uu-check").disabled = !!d.busy;
 			var unavailable = d.busy || !d.running || d.build !== 'generic' || d.boosted || d.foreign;
 			var source = {official:'网易官方下载',cache:'本地缓存',rollback:'手动回退'};
 			byId("uu-source").textContent = '核心来源　' + (d.current && source[d.source] ? source[d.source] + ' · 安装校验通过' : d.current ? '当前核心未记录安装来源' : '暂无记录');
-			byId("uu-cache-info").textContent = '本地缓存　' + (d.cached || '暂无') + '　　可回退版本　' + (d.previous || '暂无');
-			byId("uu-checks").textContent = '上次查询成功　' + (d.checked || '暂无') + '　　下次计划　' + d.next_check;
+			byId("uu-cache-info").textContent = '本地缓存　' + (d.cached || '暂无') + '\n可回退版本　' + (d.previous || '暂无');
+			byId("uu-checks").textContent = '上次查询成功　' + (d.checked || '暂无') + '\n下次计划　' + d.next_check;
 			var update = byId("uu-update");
 			update.disabled = !!(unavailable || d.same);
 			update.textContent = d.same && d.current ? '已是当前版本' : '更新核心';
