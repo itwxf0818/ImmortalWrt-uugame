@@ -2,19 +2,35 @@
 <label class="cbi-value-title">游戏主机核心</label>
 <div class="cbi-value-field">
 <strong id="uu-versions">正在读取…</strong>
+<p id="uu-source"></p>
+<p id="uu-cache-info"></p>
+<p id="uu-checks"></p>
 <p id="uu-result" role="status"></p>
+<div style="display:flex;gap:.5em;flex-wrap:wrap">
 <button type="button" class="cbi-button" id="uu-check" onclick="uuManage('check')">检查更新</button>
 <button type="button" class="cbi-button cbi-button-apply" id="uu-update" disabled onclick="uuManage('update')">更新核心</button>
-<p class="cbi-value-description">仅管理 x86_64 通用核心。更新会重启 UU 服务。启动后连接失败将尝试恢复原核心。重启路由器后会重新下载。</p>
+<button type="button" class="cbi-button" id="uu-cache" disabled onclick="uuManage('cache')">缓存当前版本</button>
+<button type="button" class="cbi-button" id="uu-rollback" disabled onclick="uuManage('rollback')">回退版本</button>
+</div>
+<p class="cbi-value-description">仅管理 x86_64 游戏主机核心。手动缓存会从网易重新下载同一包。更新或回退会重启 UU，连接失败时尝试恢复。回退后原定时更新计划继续生效。</p>
+</div></div>
+<div class="cbi-value">
+<label class="cbi-value-title">服务控制</label>
+<div class="cbi-value-field">
+<button type="button" class="cbi-button" id="uu-start" disabled onclick="uuManage('start')">启动</button>
+<button type="button" class="cbi-button" id="uu-restart" disabled onclick="uuManage('restart')">重启</button>
+<button type="button" class="cbi-button cbi-button-remove" id="uu-stop" disabled onclick="uuManage('stop')">停止</button>
+<p class="cbi-value-description">停止仅对本次运行生效。若需长期关闭，请取消基本设置中的启用选项。</p>
 </div></div>
 <script>
 function uuManage(operation) {
-	if (operation === 'update' && !confirm('更新会重启 UU 服务。确认继续？')) return;
+	var prompt = {update:'更新会重启 UU，确认继续？',rollback:'切换到上一个缓存版本并重启 UU？自动更新计划会保留。',stop:'停止 UU 会中断当前加速，确认停止？',restart:'重启 UU 会中断当前加速，确认重启？'};
+	if (prompt[operation] && !confirm(prompt[operation])) return;
 	var x = new XMLHttpRequest(), result = document.getElementById('uu-result');
 	x.open('POST','<%=url([[admin]], [[services]], [[uuplugin]], [[core]])%>',true);
 	x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
 	x.onload = function() {
-		if (x.status !== 200) alert(x.status === 409 ? '已有任务正在执行' : '请求失败，请刷新页面后重试');
+		if (x.status !== 200) alert(x.status === 400 ? '请先在基本设置中启用服务' : x.status === 409 ? '已有任务正在执行' : '请求失败，请刷新页面后重试');
 	};
 	x.onerror = function() { alert('无法连接路由器'); };
 	result.textContent = '正在提交…';

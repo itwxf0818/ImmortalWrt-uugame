@@ -1,0 +1,48 @@
+<div style="width:100%;max-width:52em">
+<button type="button" class="cbi-button cbi-button-apply" id="uu-diag">一键诊断</button>
+<span role="status" id="uu-diag-note">检查路由器网络、网易连接及升级备份，不修改配置。</span>
+<table class="table" style="margin-top:1em"><tbody id="uu-diag-list"></tbody></table>
+<p>身份文件只检查是否存在和纳入升级备份。实际绑定状态请在 UU App 确认。未开始加速时没有隧道属于正常情况。</p>
+</div>
+<script>
+(function() {
+	var btn=document.getElementById('uu-diag'), note=document.getElementById('uu-diag-note'), list=document.getElementById('uu-diag-list');
+	btn.onclick=function() {
+		var x=new XMLHttpRequest();
+		btn.disabled=true;
+		list.textContent='';
+		note.textContent='正在检查，请稍候…';
+		x.open('POST','<%=url([[admin]], [[services]], [[uuplugin]], [[diagnose]])%>',true);
+		x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+		x.timeout=30000;
+		x.onerror=x.ontimeout=function(){btn.disabled=false;note.textContent='诊断失败，请刷新页面后重试。';};
+		x.onload=function(){
+			if(x.status!==200) return x.onerror();
+			try {
+				var d=JSON.parse(x.responseText);
+				function row(label,ok,msg,idle) {
+					var r=list.insertRow();
+					r.insertCell().textContent=label;
+					var c=r.insertCell();
+					c.textContent=ok?'正常':msg;
+					c.style.color=ok?'#21843c':idle?'inherit':'#c35400';
+				}
+				row('IPv4 默认路由',d.route,'检查 WAN 拨号或默认网关');
+				row('网易域名解析',d.dns,'检查 DNS 和代理分流');
+				row('网易版本接口',d.api,'检查 HTTPS、系统时间及网络');
+				row('UU 进程',d.running,'未运行，请查看运行日志');
+				row('网易控制连接',d.connected,'未检测到 16000 端口连接');
+				row('TUN 设备',d.tun,'检查 kmod-tun');
+				row('加速隧道',d.tunnel,d.boosted?'未检测到隧道':'待机',!d.boosted);
+				row('身份文件 /.sn',d.sn,'缺失或为空');
+				row('身份文件 /.uuplugin_uuid',d.uuid,'缺失或为空');
+				row('升级保留 /.sn',d.keep_sn,'未在备份清单中确认');
+				row('升级保留 /.uuplugin_uuid',d.keep_uuid,'未在备份清单中确认');
+				note.textContent='检查完成';
+				btn.disabled=false;
+			} catch(e) {x.onerror();}
+		};
+		x.send('token='+encodeURIComponent(document.querySelector('input[name="token"]').value));
+	};
+})();
+</script>

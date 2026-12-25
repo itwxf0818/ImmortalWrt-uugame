@@ -4,10 +4,17 @@ module("luci.controller.uuplugin", package.seeall)
 function core_action()
 	local http = require "luci.http"
 	local action = http.formvalue("operation")
-	if action ~= "check" and action ~= "update" then http.status(400, "Invalid operation"); return end
+	local service = {start=true, stop=true, restart=true}
+	local core = {check=true, update=true, cache=true, rollback=true}
+	if not service[action] and not core[action] then http.status(400, "Invalid operation"); return end
 	local sys = require "luci.sys"
 	if nixio.fs.access("/var/tmp/uu-manager/lock") then http.status(409, "Busy"); return end
-	sys.call("/usr/libexec/uuplugin/uu-core " .. action .. " </dev/null >/dev/null 2>&1 &")
+	local command = service[action] and "/etc/init.d/uuplugin " or "/usr/libexec/uuplugin/uu-core "
+	if service[action] and action ~= "stop" and require("luci.model.uci").cursor():get_first("uuplugin","uuplugin","enabled") ~= "1" then
+		http.status(400, "Disabled")
+		return
+	end
+	sys.call("(" .. command .. action .. " 2>&1 | logger -t uuplugin-boot) </dev/null >/dev/null 2>&1 &")
 	http.prepare_content("application/json")
 	http.write_json({queued=true})
 end
@@ -31,6 +38,52 @@ function core_log()
 	luci.http.write(text)
 end
 
+-- Return only booleans, never identity data, backup paths or signed URLs.
+function diagnose()
+	local http, sys, fs = require "luci.http", require "luci.sys", require "nixio.fs"
+	local d = {}
+	local function present(path)
+		local s = fs.stat(path)
+		return s and s.type == "reg" and s.size > 0 or false
+	end
+	d.sn, d.uuid = present("/.sn"), present("/.uuplugin_uuid")
+	local paths = "\n" .. sys.exec("sysupgrade -l 2>/dev/null | grep -Fx -e /.sn -e /.uuplugin_uuid") .. "\n"
+	d.keep_sn = paths:find("\n/.sn\n", 1, true) ~= nil
+	d.keep_uuid = paths:find("\n/.uuplugin_uuid\n", 1, true) ~= nil
+	d.tun = fs.access("/dev/net/tun") and true or false
+	d.route = sys.call("ip route show default | grep -q '^default'") == 0
+	d.dns = sys.call("timeout 5 nslookup router.uu.163.com >/dev/null 2>&1") == 0
+	d.api = sys.call([[curl -fsS --max-time 8 --max-filesize 4096 --proto '=https' 'https://router.uu.163.com/api/plugin?type=openwrt-x86_64&output=text' 2>/dev/null | grep -q '/uuplugin/openwrt-x86_64/v']]) == 0
+	local det = sys.exec("/usr/libexec/uuplugin/uu-detect 2>/dev/null")
+	d.running = det:match("ours=%d+") ~= nil
+	d.connected = det:match("cloud=[^\r\n]+:16000") ~= nil
+	d.tunnel = sys.call("ip -o link show | grep -qE ': tun16[0-9]*[:@]'") == 0
+	d.boosted = det:match("boosted=[^\r\n]+") ~= nil
+	http.prepare_content("application/json")
+	http.write_json(d)
+end
+
+local function next_check(uci)
+	local function get(k, fallback)
+		return uci:get_first("uuplugin", "uuplugin", k) or fallback
+	end
+	if get("enabled") ~= "1" or get("core_auto") ~= "1" then return "已关闭" end
+	local hour, minute = tonumber(get("core_hour","04")), tonumber(get("core_minute","00"))
+	local weekly = get("core_frequency","daily") == "weekly"
+	local weekday = tonumber(get("core_weekday","1"))
+	if not hour or not minute or hour > 23 or minute > 59 or hour < 0 or minute < 0 then return "时间设置异常" end
+	local now = os.time()
+	for i = 0, 7 do
+		local t = os.date("*t", now)
+		t.day, t.hour, t.min, t.sec, t.isdst = t.day+i, hour, minute, 0, nil
+		local at = os.time(t)
+		if at and at > now and (not weekly or os.date("*t",at).wday-1 == weekday) then
+			return os.date("%Y-%m-%d %H:%M", at)
+		end
+	end
+	return "请检查计划"
+end
+
 function index()
 	if not nixio.fs.access("/etc/config/uuplugin") then
 		return
@@ -39,6 +92,7 @@ function index()
 	entry({"admin", "services", "uuplugin"}, cbi("uuplugin"),
 		_("UU Game Booster"), 99).dependent = true
 	entry({"admin", "services", "uuplugin", "core"}, post("core_action")).leaf = true
+	entry({"admin", "services", "uuplugin", "diagnose"}, post("diagnose")).leaf = true
 	entry({"admin", "services", "uuplugin", "clearlog"}, post("clear_log")).leaf = true
 	entry({"admin", "services", "uuplugin", "logs"}, call("core_log")).leaf = true
 	entry({"admin", "services", "uuplugin", "status"}, call("act_status")).leaf = true
@@ -107,6 +161,16 @@ function act_status()
 	local function version(path)
 		return (fs.readfile(path) or ""):match("^([%d.]+)%s*$")
 	end
+	e.enabled = uci:get_first("uuplugin","uuplugin","enabled") == "1"
+	e.cache_enabled = uci:get_first("uuplugin","uuplugin","core_cache") ~= "0"
+	local idx = fs.readfile("/usr/share/uuplugin-cache/index") or ""
+	e.cached = idx:match("^([%d.]+) ")
+	e.previous = idx:match("\n([%d.]+) ")
+	e.checked = fs.readfile("/var/tmp/uu-manager/checked")
+	e.next_check = next_check(uci)
+	e.source = (fs.readfile("/var/tmp/uu/.source") or ""):match("^(%a+)")
+	local digest = fs.readfile("/var/tmp/uu-manager/latest-md5")
+	e.same = digest ~= nil and digest == fs.readfile("/var/tmp/uu/.md5")
 	e.latest = version("/var/tmp/uu-manager/latest")
 	e.result = fs.readfile("/var/tmp/uu-manager/result")
 	e.busy = fs.access("/var/tmp/uu-manager/lock") and true or false

@@ -21,6 +21,10 @@ tick() {
 }
 last=
 while :; do
+	if [ -s /var/tmp/uu-manager/pending ] && [ "$(cfg enabled)" = 1 ] &&
+		[ "$(cfg core_cache)" != 0 ]; then
+		/usr/libexec/uuplugin/uu-core remember
+	fi
 	tick $(date '+%F %H:%M %w')
 	sleep 30
 done

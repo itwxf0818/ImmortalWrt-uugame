@@ -74,7 +74,19 @@ function uuRender(d) {
 			"　　网易 x86_64 最新版本  " + (d.latest || "未查询");
 		document.getElementById("uu-result").textContent = d.result || "等待检查";
 		document.getElementById("uu-check").disabled = !!d.busy;
-		document.getElementById("uu-update").disabled = !!(d.busy || !d.running || d.build !== "generic" || d.boosted);
+		var unavailable = d.busy || !d.running || d.build !== 'generic' || d.boosted || d.foreign;
+		var source = {official:'网易官方下载',cache:'本地缓存',rollback:'手动回退'};
+		document.getElementById("uu-source").textContent = '核心来源　' + (d.current && source[d.source] ? source[d.source] + ' · 安装校验通过' : '暂无记录');
+		document.getElementById("uu-cache-info").textContent = '本地缓存　' + (d.cached || '暂无') + '　　可回退版本　' + (d.previous || '暂无');
+		document.getElementById("uu-checks").textContent = '上次查询成功　' + (d.checked || '暂无') + '　　下次计划　' + d.next_check;
+		var update = document.getElementById("uu-update");
+		update.disabled = !!(unavailable || d.same);
+		update.textContent = d.same && d.current ? '已是当前版本' : '更新核心';
+		document.getElementById("uu-cache").disabled = !!(unavailable || !d.cache_enabled || !d.ready);
+		document.getElementById("uu-rollback").disabled = !!(unavailable || !d.cache_enabled || !d.previous);
+		document.getElementById("uu-start").disabled = !!(d.busy || d.running || !d.enabled || d.foreign);
+		document.getElementById("uu-restart").disabled = !!(d.busy || !d.running || !d.enabled || d.foreign);
+		document.getElementById("uu-stop").disabled = !!(d.busy || !d.running);
 	}
 		var el = document.getElementById('uu-status');
 		if (!d || !el) return;

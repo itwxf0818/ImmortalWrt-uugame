@@ -99,3 +99,4 @@ done
 test -s "$stage/usr/libexec/uuplugin/uu-sync.d/openclash.sh"
 test -s "$stage/usr/lib/lua/luci/view/uuplugin/core.htm"
 test -s "$stage/usr/lib/lua/luci/view/uuplugin/logs.htm"
+test -s "$stage/usr/lib/lua/luci/view/uuplugin/diagnose.htm"

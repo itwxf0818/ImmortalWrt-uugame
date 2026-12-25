@@ -518,12 +518,25 @@ stop_coexistence() {
 }
 
 boot() {
-	# A cold boot may reach S99 before PPPoE or DNS is ready. Run retries off
-	# the system boot path, keeping normal manual start and reload behavior.
-	[ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = "1" ] || return 0
+	[ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = 1 ] || return 0
+	# Retry only failed generic downloads, outside the system boot path.
+	# A manual stop cancels delayed attempts; normal starts do not loop.
 	(
-		UU_BOOT_DOWNLOAD=1
-		start
+		ticket=/var/run/uuplugin-boot
+		echo "$$" > "$ticket" || exit 1
+		delay=15
+		while [ "$(cat "$ticket" 2>/dev/null)" = "$$" ] &&
+			[ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = 1 ]; do
+			UU_BOOT_DOWNLOAD=1
+			download_failed=0
+			start
+			[ "$download_failed" = 1 ] || break
+			uu_log "核心下载未完成，$delay 秒后重试"
+			sleep "$delay"
+			[ "$delay" -ge 240 ] || delay=$((delay * 2))
+			[ ! -x "$PROG" ] || [ ! -s "$UU_CONF" ] || break
+		done
+		rm -f "$ticket"
 	) </dev/null 2>&1 | logger -t uuplugin-boot &
 }
 
@@ -600,7 +613,9 @@ start_service() {
 		[ "$type" = openwrt-x86_64 ] || { uu_log "Select x86_64 or auto"; return 1; }
 		local mode=install
 		[ "$UU_BOOT_DOWNLOAD" = 1 ] && mode=boot
-		/usr/libexec/uuplugin/uu-core "$mode" || return 1
+		/usr/libexec/uuplugin/uu-core "$mode" || { download_failed=1; return 1; }
+		[ "$(uci -q get 'uuplugin.@uuplugin[0].enabled')" = 1 ] || return 1
+		[ "$mode" != boot ] || [ -f /var/run/uuplugin-boot ] || return 1
 	fi
 	[ "$oem" = "1" ] || chmod +x "$PROG" 2>/dev/null
 
@@ -718,10 +733,11 @@ start_service() {
 	add_firewall_rule
 	start_coexistence
 	start_passwall_sync
-	uu_log "Started. Bind this router in the UU console-booster app to begin."
+	uu_log "Service submitted. Check the UU app for online status."
 }
 
 stop_service() {
+	rm -f /var/run/uuplugin-boot
 	stop_coexistence
 	# PassWall's DNS exemption is ours, not UU's, so it goes on every stop.
 	[ -x "$PWSW_SYNC" ] && "$PWSW_SYNC" cleanup >/dev/null 2>&1

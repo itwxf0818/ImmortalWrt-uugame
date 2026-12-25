@@ -4,16 +4,17 @@ set -eu
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 core=luci-app-uugamebooster/root/usr/libexec/uuplugin/uu-core
-sed -e '/^main$/d' -e 's|^base=/var/tmp$|base="$dir/run"|' \
+sed -e 's|^cache=/usr/share/uuplugin-cache$|cache="$dir/cache"|' -e '/^main$/d' -e 's|^base=/var/tmp$|base="$dir/run"|' \
     -e 's|^init=/etc/init.d/uuplugin$|init=fake_init|' \
     -e 's|^detect=/usr/libexec/uuplugin/uu-detect$|detect=fake_status|' \
     -e 's|/sys/class/net/|$dir/net/|' -e 's/==\"0\"/==uid/' \
     -e 's/awk .*drwx/awk -v uid="$(id -u)" '\''$1=="drwx/' "$core" > "$dir/lib"
+grep -qx 'cache="$dir/cache"' "$dir/lib"
 grep -qx 'base="$dir/run"' "$dir/lib"
 grep -qx 'init=fake_init' "$dir/lib"
 grep -qx 'detect=fake_status' "$dir/lib"
 case "$(uname -s)" in MINGW*|MSYS*) ulimit() { :; } ;; esac
-mkdir "$dir/fixture"
+mkdir "$dir/fixture" "$dir/run"
 for f in uuplugin xuplugin-guardian xtables-nft-multi; do
 	printf '\177ELF\002\001\000\000\000\000\000\000\000\000\000\000\002\000\076\000' > "$dir/fixture/$f"
 done
@@ -50,6 +51,13 @@ run() (
 )
 reject() { if run "$1"; then echo "unexpected success: $1"; exit 1; fi; }
 run boot
+run remember
+test -s "$dir/cache/index"
+rm -rf "$dir/run/uu"
+host=example.invalid
+run boot
+grep -qx cache "$dir/run/uu/.source"
+host=uurouter.gdl.netease.com
 current="$dir/run/uu/.version"
 grep -qx 14.12.2 "$current"
 run check
@@ -88,4 +96,23 @@ grep -qx 14.14.4 "$current"
 run update
 test "$(wc -l < "$dir/events")" -eq 6
 test ! -d "$dir/run/uu-manager/lock"
+run rollback
+grep -qx 14.12.2 "$current"
+busy=192.0.2.3
+reject rollback
+busy=
+run rollback
+grep -qx 14.14.4 "$current"
+old=$(awk 'NR==2 {print $3}' "$dir/cache/index")
+test -n "$old"
+echo corrupt > "$dir/cache/$old"
+reject rollback
+grep -qx 14.14.4 "$current"
+new=$(awk 'NR==1 {print $3}' "$dir/cache/index")
+test -n "$new"
+echo corrupt > "$dir/cache/$new"
+rm -rf "$dir/run/uu"
+run boot
+grep -qx official "$dir/run/uu/.source"
+run cache
 echo "Core lifecycle checks passed"

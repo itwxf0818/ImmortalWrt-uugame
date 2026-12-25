@@ -44,6 +44,7 @@ if #proxies > 0 then s:tab("coexist", translate("Coexistence")) end
 s:tab("devices", translate("Device visibility"))
 -- Modified by ImmortalWrt-uugame: core updates and logs.
 s:tab("core", "核心管理")
+s:tab("diagnose", "网络诊断")
 s:tab("logs", "运行日志")
 s:tab("howto",   translate("How to use"))
 
@@ -253,6 +254,12 @@ o.template = "uuplugin/uuplugin_howto"
 
 o = s:taboption("core", DummyValue, "_core")
 o.template = "uuplugin/core"
+o = s:taboption("diagnose", DummyValue, "_diagnose")
+o.template = "uuplugin/diagnose"
+o = s:taboption("core", Flag, "core_cache", "本地缓存",
+	"重启优先使用已验证的缓存。关闭后下次冷启动从网易下载，已有缓存保留。")
+o.default = "1"
+o.rmempty = false
 o = s:taboption("core", Flag, "core_auto", "自动更新核心",
 	"按路由器本地时间检查。仅在游戏主机模式空闲时安装更高版本，正在加速时跳过。保存并应用后生效。")
 o.default = "0"

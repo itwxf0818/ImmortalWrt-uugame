@@ -1,7 +1,8 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Only the generic x86_64 distribution. State and rollback stay on tmpfs.
+# Only the generic x86_64 distribution. Only verified vendor archives persist.
 umask 077
+cache=/usr/share/uuplugin-cache
 base=/var/tmp
 live=$base/uu
 state=$base/uu-manager
@@ -44,6 +45,8 @@ metadata() {
 	latest=$(version "$primary")
 	[ -n "$latest" ] && [ "${#latest}" -lt 48 ] || fail "网易下载地址或版本格式异常"
 	printf '%s\n' "$digest" | grep -Eq '^[0-9a-f]{32}$' || fail "网易校验值格式异常"
+	date '+%F %T' > "$state/checked"
+	printf '%s\n' "$digest" > "$state/latest-md5"
 	printf '%s\n' "$latest" > "$state/latest"
 }
 valid_elf() {
@@ -61,6 +64,10 @@ stage() {
 		[ "$got" = "$digest" ] && break
 	done
 	[ "$got" = "$digest" ] || return 1
+	unpack
+}
+unpack() {
+	local file
 	mkdir "$tmp/new" || return 1
 	tar -tzvf "$tmp/archive" > "$tmp/list" || return 1
 	awk '$1 !~ /^-/ || $NF !~ /^(uuplugin|xuplugin-guardian|uu\.conf|xtables-nft-multi)$/ ||
@@ -73,6 +80,69 @@ stage() {
 	done
 	printf '%s\n' "$latest" > "$tmp/new/.version" &&
 	printf '%s\n' "$digest" > "$tmp/new/.md5"
+}
+# index contains up to two lines: version, vendor MD5, local SHA256.
+# Publish the single index last. Neither configs nor identity files go into it.
+private_cache() {
+	[ ! -L "$cache" ] && [ -d "$cache" ] &&
+		ls -ldn "$cache" | awk '$1=="drwx------" && $3=="0"{ok=1} END{exit !ok}'
+}
+record() {
+	local row
+	row=$(sed -n "$1"p "$cache/index" 2>/dev/null)
+	printf '%s\n' "$row" | grep -Eq '^[0-9]+(\.[0-9]+)+ [0-9a-f]{32} [0-9a-f]{64}$' || return 1
+	printf '%s\n' "$row"
+}
+load_slot() {
+	local row sha
+	private_cache || return 1
+	row=$(record "$1") || return 1
+	set -- $row
+	latest=$1 digest=$2 sha=$3
+	[ ! -L "$cache/$sha" ] && [ -f "$cache/$sha" ] || return 1
+	cp "$cache/$sha" "$tmp/archive" &&
+		[ "$(sha256sum "$tmp/archive" | cut -d' ' -f1)" = "$sha" ] &&
+		[ "$(md5sum "$tmp/archive" | cut -d' ' -f1)" = "$digest" ] && unpack
+}
+publish_cache() {
+	local sha old first second f free
+	[ "$(cfg core_cache)" != 0 ] || return 0
+	[ "${#digest}" = 32 ] || return 1
+	[ "$(md5sum "$tmp/archive" | cut -d' ' -f1)" = "$digest" ] || return 1
+	sha=$(sha256sum "$tmp/archive" | cut -d' ' -f1)
+	[ "${#sha}" = 64 ] || return 1
+	mkdir -m 700 "$cache" 2>/dev/null || private_cache || return 1
+	first=$(record 1)
+	second=$(record 2)
+	old=$first
+	[ "${first##* }" != "$sha" ] || old=$second
+	if [ "$(sha256sum "$cache/$sha" 2>/dev/null | cut -d' ' -f1)" != "$sha" ]; then
+		free=$(df -Pk "$cache" | awk 'END{print $4}')
+		[ "$free" -gt $(( $(wc -c < "$tmp/archive") / 1024 + 8192 )) ] || return 1
+		cp "$tmp/archive" "$cache/incoming" &&
+			[ "$(sha256sum "$cache/incoming" | cut -d' ' -f1)" = "$sha" ] &&
+			mv -f "$cache/incoming" "$cache/$sha" || { rm -f "$cache/incoming"; return 1; }
+	fi
+	printf '%s %s %s\n%s\n' "$latest" "$digest" "$sha" "$old" > "$cache/index.new" &&
+		mv -f "$cache/index.new" "$cache/index" || return 1
+	for f in "$cache"/*; do
+		[ "$f" != "$cache/$sha" ] && [ "$f" != "$cache/${old##* }" ] || continue
+		printf '%s\n' "${f##*/}" | grep -Eq '^[a-f0-9]{64}$' && rm -f "$f"
+	done
+	return 0
+}
+remember() {
+	[ -s "$state/pending" ] && [ "$(cfg core_cache)" != 0 ] || exit 0
+	latest=$(cat "$live/.version") && digest=$(cat "$live/.md5") || exit 1
+	printf '%s\n' "$latest" | grep -Eq '^[0-9]+(\.[0-9]+)+$' || exit 1
+	"$detect" | grep -q '^cloud=.*:16000$' || exit 1
+	healthy || exit 1
+	cp "$state/pending" "$tmp/archive" && publish_cache || {
+		rm -f "$state/pending"
+		fail "核心运行正常，本地缓存写入失败，请检查空间"
+	}
+	rm -f "$state/pending"
+	note "已确认网易连接，已缓存 $latest"
 }
 idle() {
 	local status
@@ -111,7 +181,7 @@ cleanup() {
 	rmdir "$state/lock"
 }
 main() {
-	case "$action" in boot|install|check|update|auto) ;; *) return 2 ;; esac
+	case "$action" in boot|install|check|update|auto|rollback|remember|cache) ;; *) return 2 ;; esac
 	mkdir -p -m 755 "$base" || return 1
 	[ ! -L "$state" ] && [ ! -L "$live" ] || return 1
 	mkdir -m 700 "$state" 2>/dev/null || ls -ldn "$state" | awk '$1=="drwx------" && $3=="0"{ok=1} END{exit !ok}' || return 1
@@ -123,8 +193,25 @@ main() {
 	tmp=$(mktemp -d "$state/job.XXXXXX") || exit 1
 	compatible || fail "仅支持 x86_64 游戏主机模式"
 	[ "$action" != auto ] || [ "$(cfg core_auto)" = 1 ] || exit 0
-	note "正在检查网易官方版本"
-	metadata || fail "网易版本信息解析失败"
+	source=official
+	case "$action" in
+		remember) remember; exit 0 ;;
+		rollback)
+			[ "$(cfg core_cache)" != 0 ] && idle || fail "请先启用缓存并停止加速"
+			load_slot 2 || fail "上一版缓存不存在或校验失败"
+			source=rollback ;;
+		boot|install)
+			if [ "$(cfg core_cache)" != 0 ] && load_slot 1; then
+				source=cache
+			else
+				rm -rf "$tmp/new"
+				rm -f "$tmp/archive"
+			fi ;;
+	esac
+	if [ "$source" = official ]; then
+		note "正在检查网易官方版本"
+		metadata || fail "网易版本信息解析失败"
+	fi
 	if [ "$action" = check ]; then note "网易官方版本 $latest"; exit 0; fi
 	case "$action" in
 		update|auto)
@@ -140,14 +227,32 @@ main() {
 				}' || fail "未确认更高版本，跳过自动更新"
 			fi ;;
 	esac
-	note "正在下载并校验 $latest"
-	stage || fail "下载或校验失败，未替换核心"
+	if [ "$source" = official ]; then
+		if [ "$action" = cache ]; then
+			idle || fail "请在游戏主机模式空闲时缓存"
+			[ "$(cfg core_cache)" != 0 ] && [ "$(cat "$live/.md5")" = "$digest" ] &&
+				[ "$(cat "$live/.version")" = "$latest" ] || fail "请启用缓存并确认当前运行的是网易最新版本"
+		fi
+		note "正在下载并校验 $latest"
+		stage || fail "下载或校验失败，未替换核心"
+	fi
+	if [ "$action" = cache ]; then
+		healthy && publish_cache || fail "缓存失败，请检查网易连接和存储空间"
+		rm -f "$state/pending"
+		note "已缓存当前核心 $latest"
+		exit 0
+	fi
+	echo "$source" > "$tmp/new/.source" || exit 1
 	case "$action" in
 		boot|install)
 			[ ! -x "$live/uuplugin" ] || [ ! -s "$live/uu.conf" ] || exit 0
 			[ ! -d "$live" ] || mv "$live" "$tmp/incomplete" || exit 1
 			mv "$tmp/new" "$live" || { mv "$tmp/incomplete" "$live"; exit 1; }
-			note "已安装 $latest"
+			rm -f "$state/pending"
+			if [ "$source" = official ] && [ "$(cfg core_cache)" != 0 ]; then
+				mv "$tmp/archive" "$state/pending" || note "无法暂存下载包"
+			fi
+			note "已安装 $latest ($source)"
 			exit 0 ;;
 	esac
 	idle || fail "状态已改变，取消更新"
@@ -160,6 +265,8 @@ main() {
 	mv "$tmp/new" "$live" && "$init" start && healthy || exit 1
 	swapped=0
 	rm -rf "$state/previous"
+	rm -f "$state/pending"
+	publish_cache || { note "已联网，但缓存未更新，请检查可用空间"; exit 0; }
 	note "核心 $latest 已启动并连接网易"
 }
 main
