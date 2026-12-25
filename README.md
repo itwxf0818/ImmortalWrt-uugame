@@ -4,7 +4,13 @@
 
 在路由器上管理网易 UU，查看加速设备、隧道流量和网络状态。游戏和设备在手机 UU App 中选择。
 
-[编译与升级](docs/install.md) · [核心更新与回退](docs/core.md) · [故障排查](docs/troubleshooting.md) · [版本记录](CHANGELOG.md)
+[界面预览](docs/ui/README.md) · [编译与升级](docs/install.md) · [核心更新与回退](docs/core.md) · [故障排查](docs/troubleshooting.md) · [版本记录](CHANGELOG.md)
+
+## 界面预览
+
+[![加速监控页面，展示 PS5 的上传、下载曲线和隧道流量](docs/ui/monitor.png)](docs/ui/README.md)
+
+[查看全部 10 个页面](docs/ui/README.md) · 截图使用模拟数据，曲线仅供演示。
 
 ## 第一次使用
 
