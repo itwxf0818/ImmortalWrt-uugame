@@ -304,11 +304,12 @@ const markup = {
 <table><thead><tr><th>隧道</th><th>上传速度</th><th>下载速度</th><th>累计上传</th><th>累计下载</th></tr></thead><tbody id="uu-links"></tbody></table>
 </div>
 <p id="uu-recovery"></p>
-<small>时长从后台首次检测到设备加速时开始估算。流量按当前 tun16 系列接口统计，接口重建后重新计数。多个设备共享隧道时无法单独计量。图表仅保留页面打开期间最近一分钟的采样。</small>
+<small>时长从后台首次检测到设备加速时开始估算。流量按当前 tun16 系列接口统计，接口重建后重新计数。多个设备共享隧道时无法单独计量。图表显示近一分钟的区间平均速率，采样间隔超过 8 秒后重新绘制。</small>
 </div>`,
 	releases: `<div class="uu-history">
 <h3>插件版本说明</h3>
 <p>这里记录 LuCI 插件的变化。网易加速核心单独更新，当前版本可在“核心管理”中查看。</p>
+<h4>4.0-r4 · 加速监控</h4><p>修复切换页面后流量曲线断开的问题。上传用绿实线，下载用蓝虚线，速率接近时也能区分。</p>
 <h4>4.0-r3 · 性能与稳定性</h4><p>减少后台重复检查。普通页面每 5 秒刷新，监控和核心管理页保持每秒刷新。连接异常时自动延长重试间隔。</p>
 <h4>4.0-r2 · 界面优化</h4><p>新增侧栏导航、移动端横向标签和深色配色。</p>
 <h4>4.0-r1 · LuCI JS 测试版</h4><p>切换到原生表单，沿用原配置，按类别展示诊断结果。</p>
@@ -336,6 +337,9 @@ let monitor;
 const byId = id => root.querySelector("#" + id);
 
 	(function(){
+		// Background panels refresh every 5s. Allow scheduling jitter, but
+		// never connect stale samples across a long pause or a counter reset.
+		const maxInterval=8;
 		var last={}, samples=[], prevTime=0, signature='';
 		function el(id){return byId('uu-'+id);}
 		function put(id,t){el(id).textContent=t;}
@@ -354,26 +358,28 @@ const byId = id => root.querySelector("#" + id);
 			values.forEach(function(v){r.insertCell().textContent=v;});
 		}
 		function plot(now){
-			var canvas=el('chart'), c=canvas.getContext('2d'), w=canvas.width,h=canvas.height, peak=1024;
+			var canvas=el('chart'), c=canvas.getContext('2d'), w=canvas.width,h=canvas.height, peak=0;
 			c.clearRect(0,0,w,h);
 			samples.forEach(function(s){peak=Math.max(peak,s.tx,s.rx);});
-			put('scale','近 60 秒　纵轴上限 '+speed(peak));
+			peak=Math.max(1024, Math.ceil(peak * 1.1));
+			put('scale','近 60 秒　纵轴上限 '+speed(peak)+'　·　绿实线 上传　蓝虚线 下载');
 			c.strokeStyle='rgba(128,128,128,.25)';c.lineWidth=1;
 			for(var y=3;y<h;y+=(h-6)/4){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
 			['tx','rx'].forEach(function(key,i){
-				c.strokeStyle=i?'#3476cf':'#16836b';c.lineWidth=3;c.beginPath();
+				c.strokeStyle=i?'#3476cf':'#16836b';
+				c.lineWidth=3;c.lineJoin='round';c.setLineDash(i?[8,5]:[]);c.beginPath();
 				samples.forEach(function(s,j){
 					var x=w*(1-(now-s.time)/60),y=h-3-(h-6)*s[key]/peak;
-					if(!j||s.time-samples[j-1].time>4)c.moveTo(x,y);else c.lineTo(x,y);
+					if(!j)c.moveTo(x,y);else c.lineTo(x,y);
 				});c.stroke();
 			});
+			c.setLineDash([]);
 		}
 		monitor=function(d){
 			var links=Array.isArray(d.links)?d.links:[], devices=Array.isArray(d.devices)?d.devices:[];
 			var now=d.sample||0, dt=now-prevTime, next={}, tx=0,rx=0,total=0;
 			var key=links.map(function(l){return l.id;}).sort().join(',');
-			if(key!==signature||dt<=0||dt>60)samples=[];
-			var valid=links.length>0 && dt>0 && dt<=4 && key===signature;
+			var valid=links.length>0 && dt>0 && dt<=maxInterval && key===signature;
 			var guardLabel={watching:'监测中',limited:'冷却中',offline:'等待网络恢复',pending:'等待复查',recovering:'恢复中',paused:'已暂停'};
 			put('guard-state','核心已运行 '+(d.running?duration(d.age):'—')+'　·　智能恢复 '+(!d.guard?'未开启':!d.enabled?'服务已禁用':d.stopped?'手动停止，已暂停':devices.length?'加速中，已暂停':guardLabel[d.guard_state]||'等待检测'));
 			put('recovery',d.recovery?'上次恢复记录　'+d.recovery:'本次开机暂无自动恢复记录');
@@ -382,7 +388,7 @@ const byId = id => root.querySelector("#" + id);
 			if(!devices.length)row('devices',['暂无加速设备','—','—','—']);
 			links.forEach(function(l){
 				var old=last[l.id],up=null,down=null;
-				if(old&&dt>0&&dt<=4&&l.tx>=old.tx&&l.rx>=old.rx){
+				if(old&&dt>0&&dt<=maxInterval&&l.tx>=old.tx&&l.rx>=old.rx){
 					up=(l.tx-old.tx)/dt;down=(l.rx-old.rx)/dt;tx+=up;rx+=down;
 				}else valid=false;
 				next[l.id]=l;total+=l.tx+l.rx;
@@ -391,10 +397,14 @@ const byId = id => root.querySelector("#" + id);
 			if(!links.length)row('links',['暂无隧道数据','—','—','—','—']);
 			put('up',speed(valid?tx:null));put('down',speed(valid?rx:null));put('total',links.length?bytes(total):'—');
 			last=next;prevTime=now;signature=key;
-			if(valid)samples.push({time:now,tx:tx,rx:rx});
+			if(!valid)samples=[];
+			else samples.push({time:now,tx:tx,rx:rx});
 			while(samples.length&&now-samples[0].time>60)samples.shift();
 			el('chart-wrap').hidden=!links.length;
-			if(links.length)plot(now);
+			if(links.length && el('chart').offsetWidth){
+				plot(now);
+				if(samples.length<2)put('scale','正在采样，等待连续的流量数据…');
+			}
 		};
 	})();
 

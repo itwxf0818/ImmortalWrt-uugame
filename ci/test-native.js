@@ -107,3 +107,42 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	}
 	console.log('Native LuCI JS form, status, logs, management and diagnostics passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Exercise the shipped monitor, including 5s background and 1s visible ticks.
+{
+	const code=source.slice(source.indexOf('let monitor;'),source.indexOf('function uuRender'));
+	const paths=[], chart={width:960,height:210,offsetWidth:960};
+	let path,dash;
+	const ctx={
+		clearRect(){paths.length=0},setLineDash(d){dash=d},beginPath(){path=[]},
+		moveTo(x,y){path.push(['M',x,y])},lineTo(x,y){path.push(['L',x,y])},
+		stroke(){paths.push({path,dash})}
+	};
+	chart.getContext=()=>ctx;
+	const root={querySelector:id=>id==='#uu-chart'?chart:(nodes[id]??=node())};
+	const draw=new Function('root',code+';return monitor;')(root);
+	function tick(sample,tx,id='tun163'){
+		draw({sample,links:[{id,tx,rx:tx}]});
+		return nodes['#uu-up'].textContent;
+	}
+	tick(1,0);tick(2,1024);
+	chart.offsetWidth=0;
+	assert.equal(tick(7,6144),'1.0 KiB/s');
+	assert.equal(tick(12.5,11776),'1.0 KiB/s');
+	chart.offsetWidth=960;
+	tick(13.5,12800);
+	const [up,down]=paths.slice(-2);
+	assert.deepStrictEqual(up.path.map(p=>p[0]),['M','L','L','L']);
+	assert.deepStrictEqual(up.path,down.path);
+	assert(!up.dash.length && down.dash.length);
+	assert(up.path.every(p=>p[2]>3 && p[2]<210));
+	assert.equal(tick(25,18000),'—');
+	assert.equal(paths.at(-1).path.length,0);
+	tick(26,19000);tick(27,0);
+	assert.equal(paths.at(-1).path.length,0);
+	tick(28,100);tick(29,200,'tun164');
+	assert.equal(paths.at(-1).path.length,0);
+	for(let t=30;t<110;t++)tick(t,200,'tun164');
+	assert.equal(paths.at(-1).path.length,61);
+	console.log('Native chart: 5s polling, overlap, peak margin, gaps and resets passed');
+}
