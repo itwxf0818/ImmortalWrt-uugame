@@ -1,0 +1,7 @@
+{
+	"luci-app-uugamebooster": {
+		"description": "Manage UU Game Booster settings",
+		"read": { "uci": [ "uuplugin" ] },
+		"write": { "uci": [ "uuplugin" ] }
+	}
+}

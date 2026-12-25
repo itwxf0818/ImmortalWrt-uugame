@@ -1,0 +1,7 @@
+ImmortalWrt-uugame independent edition
+Derived from https://github.com/xiaodoudou/luci-app-uugamebooster
+3e508b3ddb6a9e5a320d092463b72f5d58359228 (2.6), Apache License 2.0 per README and Makefile
+Based on https://github.com/lmq8267/luci-app-uugamebooster
+Copyright (C) 2021 Openwrt.org
+Local changes: independent SDK packaging, boot recovery, verification, upgrade preservation and LuCI core management.
+NetEase proprietary binaries are not included or licensed here.

@@ -1,0 +1,87 @@
+<style>
+#uu-log-view {width:100%;min-width:0}
+#uu-log {max-height:30em;overflow:auto;border:1px solid rgba(128,128,128,.3);border-radius:6px}
+#uu-log .line {padding:.48em .8em;border-bottom:1px solid rgba(128,128,128,.16);font:inherit;overflow-wrap:anywhere}
+#uu-log .line:last-child {border-bottom:none}
+#uu-log .line b {font-size:.88em;margin-right:.7em}
+#uu-log .error {background:rgba(211,60,45,.07);border-left:3px solid #cc5145}
+#uu-log .warn {background:rgba(211,154,45,.08);border-left:3px solid #ce892b}
+#uu-log .info {border-left:3px solid transparent}
+#uu-log small {display:block;margin-top:.2em;opacity:.85}
+#uu-log-text {max-width:100%;min-width:0}
+</style>
+<div id="uu-log-view">
+<div style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;margin-bottom:.6em">
+<select id="uu-log-level" aria-label="日志级别" style="width:auto"><option value="">全部级别</option><option value="error">错误</option><option value="warn">提醒</option><option value="info">信息</option></select>
+<input type="search" placeholder="搜索日志" aria-label="搜索日志" id="uu-log-text" />
+<button type="button" class="cbi-button" id="uu-refresh">刷新日志</button>
+<button type="button" class="cbi-button cbi-button-remove" id="uu-clear">清除日志</button>
+<span id="uu-log-note" role="status">仅清除本页显示的历史记录，系统日志会保留。</span>
+</div>
+<p id="uu-log-count" role="status"></p><div id="uu-log" tabindex="0"></div>
+</div>
+<script>
+(function() {
+	var refresh = document.getElementById('uu-refresh'), clear = document.getElementById('uu-clear');
+	var note = document.getElementById('uu-log-note'), log = document.getElementById('uu-log');
+	var level=document.getElementById('uu-log-level'),search=document.getElementById('uu-log-text'),lines=[];
+	function classify(t){
+		if(/could not resolve|curl.*(?:码 |[(])6(?:[)]|$)|解析域名失败/i.test(t))return ['error','请检查 WAN 和 DNS。开机初期出现时，先看后续是否已重试成功。'];
+		if(/timed out|timeout|curl.*(?:码 |[(])28(?:[)]|$)/i.test(t))return ['error','连接超时。请检查网易版本接口和代理分流。'];
+		if(/checksum|校验失败|格式异常/i.test(t))return ['error','请重新检查更新。持续失败时保留当前核心，核对官方接口。'];
+		if(/空间|no space/i.test(t))return ['error','检查路由器剩余存储空间。'];
+		if(/error|failed|failure|失败|异常|中断|[.]err\b/i.test(t))return ['error','请查看后续记录，并在网络诊断中检查当前状态。'];
+		if(/warn|跳过|重试|尝试|暂停|未确认|[.]warn\b/i.test(t))return ['warn',''];
+		return ['info',''];
+	}
+	function render(){
+		var needle=search.value.trim().toLowerCase(),count=0,errors=0;
+		log.textContent='';
+		lines.forEach(function(t){
+			var pair=classify(t),kind=pair[0];
+			if(kind==='error')errors++;
+			if((level.value&&kind!==level.value)||t.toLowerCase().indexOf(needle)<0)return;
+			var line=document.createElement('div'),tag=document.createElement('b');
+			tag.textContent={error:'错误',warn:'提醒',info:'信息'}[kind];
+			line.className='line '+kind;
+			line.appendChild(tag);line.appendChild(document.createTextNode(t));
+			if(pair[1]){var hint=document.createElement('small');hint.textContent=pair[1];line.appendChild(hint);}
+			log.appendChild(line);count++;
+		});
+		document.getElementById('uu-log-count').textContent='显示 '+count+' / '+lines.length+' 条　历史错误 '+errors+' 条 · 最近 80 条记录，最新在上';
+		if(!count)log.textContent=lines.length?'没有匹配的记录':'暂无 UU 日志';
+		log.scrollTop=0;
+	}
+	level.onchange=search.oninput=render;
+	function request(reset) {
+		var x = new XMLHttpRequest();
+		var token = document.querySelector('input[name="token"]');
+		if (reset && !token) { note.textContent = '请刷新页面后重试'; return; }
+		refresh.disabled = clear.disabled = true;
+		x.open(reset ? 'POST' : 'GET', reset ?
+			'<%=url([[admin]], [[services]], [[uuplugin]], [[clearlog]])%>' :
+			'<%=url([[admin]], [[services]], [[uuplugin]], [[logs]])%>?_=' + Date.now(), true);
+		x.timeout = 10000;
+		x.onerror = x.ontimeout = function() {
+			refresh.disabled = clear.disabled = false;
+			note.textContent = (reset ? '清除' : '读取') + '失败，请刷新页面后重试';
+		};
+		x.onload = function() {
+			if (x.status !== 200 || /^\s*<(?:!doctype|html)/i.test(x.responseText)) return x.onerror();
+			if (reset) {
+				try { if (!JSON.parse(x.responseText).cleared) return x.onerror(); }
+				catch (e) { return x.onerror(); }
+			}
+			refresh.disabled = clear.disabled = false;
+			note.textContent = reset ? '已清除，系统日志已保留。' : '仅清除本页显示的历史记录，系统日志会保留。';
+			lines=reset?[]:x.responseText.split(/\r?\n/).filter(Boolean).reverse();
+			render();
+		};
+		if (reset) x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
+		x.send(reset ? 'token=' + encodeURIComponent(token.value) : null);
+	}
+	refresh.onclick = function() { request(false); };
+	clear.onclick = function() { if (confirm('清除本页全部 UU 历史日志（包括筛选隐藏的记录）？系统日志会保留。')) request(true); };
+	request(false);
+})();
+</script>
