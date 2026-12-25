@@ -120,8 +120,9 @@ function index()
 		return
 	end
 
-	entry({"admin", "services", "uuplugin"}, cbi("uuplugin"),
+	entry({"admin", "services", "uuplugin"}, view("uuplugin"),
 		_("UU Game Booster"), 99).dependent = true
+	entry({"admin", "services", "uuplugin", "options"}, call("options")).leaf = true
 	entry({"admin", "services", "uuplugin", "core"}, post("core_action")).leaf = true
 	entry({"admin", "services", "uuplugin", "diagnose"}, post("diagnose")).leaf = true
 	entry({"admin", "services", "uuplugin", "clearlog"}, post("clear_log")).leaf = true
@@ -167,6 +168,25 @@ function backends()
 	table.sort(list, function(a, b) return a._rank < b._rank end)
 
 	return list
+end
+
+-- Only expose display names and option keys. Keep paths server-side.
+function options()
+	local http = require "luci.http"
+	local fs = require "nixio.fs"
+	local uci = require("luci.model.uci").cursor()
+	local all = uci:get_first("uuplugin", "uuplugin", "coex_tabs") == "all"
+	local proxies = {}
+	for _, b in ipairs(backends()) do
+		if all or (b.config ~= "" and fs.access(b.config)) then
+			proxies[#proxies + 1] = { id = b.id, label = b.label }
+		end
+	end
+	if all or fs.access("/etc/config/passwall") then
+		proxies[#proxies + 1] = { id = "passwall", label = "PassWall" }
+	end
+	http.prepare_content("application/json")
+	http.write_json({ proxies = proxies })
 end
 
 function act_status()

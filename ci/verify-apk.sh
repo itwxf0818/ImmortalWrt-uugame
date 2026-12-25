@@ -97,9 +97,8 @@ for file in etc/init.d/uu-core-watch usr/libexec/uuplugin/uu-core usr/libexec/uu
     busybox ash -n "$stage/$file"
 done
 test -s "$stage/usr/libexec/uuplugin/uu-sync.d/openclash.sh"
-test -s "$stage/usr/lib/lua/luci/view/uuplugin/core.htm"
-test -s "$stage/usr/lib/lua/luci/view/uuplugin/logs.htm"
-test -s "$stage/usr/lib/lua/luci/view/uuplugin/monitor.htm"
-test -s "$stage/usr/lib/lua/luci/view/uuplugin/releases.htm"
 test -s "$stage/usr/lib/lua/luci/uu_monitor.lua"
-test -s "$stage/usr/lib/lua/luci/view/uuplugin/diagnose.htm"
+test -s "$stage/www/luci-static/resources/view/uuplugin.js"
+test -s "$stage/usr/share/rpcd/acl.d/luci-app-uugamebooster.json"
+test ! -e "$stage/usr/lib/lua/luci/model/cbi/uuplugin.lua"
+test ! -d "$stage/usr/lib/lua/luci/view/uuplugin"

@@ -1,7 +1,7 @@
 name: 验证 ImmortalWrt 25.12 APK
 on:
   push:
-    branches: [main, independent]
+    branches: [main, independent, luci-js-preview]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -36,6 +36,7 @@ jobs:
           lua5.1 ci/test-monitor.lua
           node ci/test-monitor.js
           node ci/test-ui.js
+          node ci/test-native.js
           busybox ash ci/test-guard.sh
           busybox ash ci/test-boot.sh
           busybox ash ci/test-schedule.sh

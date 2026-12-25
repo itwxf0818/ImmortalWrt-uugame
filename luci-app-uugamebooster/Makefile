@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-uugamebooster
-PKG_VERSION:=3.3
+PKG_VERSION:=4.0
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
@@ -58,7 +58,9 @@ endef
 
 define Package/luci-app-uugamebooster/install
 	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/i18n $(1)/usr/lib/uuplugin $(1)/lib/upgrade/keep.d
-	$(CP) "./luasrc/." $(1)/usr/lib/lua/luci/
+	$(INSTALL_DIR) $(1)/usr/lib/lua/luci/controller
+	$(INSTALL_DATA) ./luasrc/controller/uuplugin.lua $(1)/usr/lib/lua/luci/controller/
+	$(INSTALL_DATA) ./luasrc/uu_monitor.lua $(1)/usr/lib/lua/luci/
 	$(CP) "./root/." $(1)/
 	$(INSTALL_DATA) "$(PKG_BUILD_DIR)/runtime/"*.so $(1)/usr/lib/uuplugin/
 	$(INSTALL_DATA) "$(PKG_BUILD_DIR)/runtime/"*.lmo $(1)/usr/lib/lua/luci/i18n/

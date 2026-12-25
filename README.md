@@ -1,10 +1,12 @@
-# UU 游戏加速器 · 独立维护版 3.3
+# UU 游戏加速器 · 4.0-r1 · 原生 LuCI JS 测试版
+
+新页面采用 LuCI JS view、form 和 UCI，保留 Lua 数据接口与原有服务。旧 CBI 和模板仅保留在源码中作对照，APK 不再安装。现有 3.3 用户可继续使用 independent。两版同包名，不能并装。
 
 测试分支适用于 ImmortalWrt 25.12.x / x86_64 / APK。保留 LuCI、OpenClash 分流、设备筛选、启动重试和升级保留规则。尚待实机验证。
 
 在 feeds.conf.default 中只保留一条同名源。测试分支使用
 
-    src-git uugame https://github.com/itwxf0818/ImmortalWrt-uugame.git;independent
+    src-git uugame https://github.com/itwxf0818/ImmortalWrt-uugame.git;luci-js-preview
 
 稳定版仍使用
 
