@@ -47,6 +47,7 @@ s:tab("monitor", "加速监控")
 s:tab("core", "核心管理")
 s:tab("diagnose", "网络诊断")
 s:tab("logs", "运行日志")
+s:tab("releases", "版本说明")
 s:tab("howto",   translate("How to use"))
 
 -- ----------------------------------------------------------------- general
@@ -257,6 +258,8 @@ o:depends("device_mode", "whitelist")
 
 -- ------------------------------------------------------------- how to use
 
+o = s:taboption("releases", DummyValue, "_releases")
+o.template = "uuplugin/releases"
 o = s:taboption("howto", DummyValue, "_howto")
 o.template = "uuplugin/uuplugin_howto"
 

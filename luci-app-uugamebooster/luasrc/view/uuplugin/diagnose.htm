@@ -1,8 +1,12 @@
 <div style="width:100%;max-width:52em">
 <button type="button" class="cbi-button cbi-button-apply" id="uu-diag">一键诊断</button>
 <span role="status" id="uu-diag-note">检查路由器网络、网易连接及升级备份，不修改配置。</span>
-<table class="table" style="margin-top:1em"><tbody id="uu-diag-list"></tbody></table>
-<p>身份文件只检查是否存在和纳入升级备份。实际绑定状态请在 UU App 确认。未开始加速时没有隧道属于正常情况。</p>
+<style>
+#uu-diag-list td {padding:.6em .8em;text-align:left;overflow-wrap:anywhere;border-bottom:1px solid rgba(128,128,128,.2)}
+#uu-diag-list td:first-child {width:40%}
+</style>
+<table class="table"  style="margin-top:1em"><tbody id="uu-diag-list"></tbody></table>
+<p>共存检查只核对规则标记和设备集合，不能证明游戏流量实际经过哪条线路。身份文件只检查是否存在和纳入升级备份。实际绑定状态请在 UU App 确认。未开始加速时没有隧道属于正常情况。</p>
 </div>
 <script>
 (function() {
@@ -38,6 +42,18 @@
 				row('身份文件 /.uuplugin_uuid',d.uuid,'缺失或为空');
 				row('升级保留 /.sn',d.keep_sn,'未在备份清单中确认');
 				row('升级保留 /.uuplugin_uuid',d.keep_uuid,'未在备份清单中确认');
+				row('OpenClash 内核',d.oc_running,'未检测到运行中的代理',true);
+				if(d.oc_running){
+					if(d.oc_off)row('UU 共存模式',false,'已选择不做处理',true);
+					else{
+						row('OpenClash 防火墙链',d.oc_chain,'未检测到支持的 fw4 链，请核对代理模式');
+						if(!d.boosted)row('UU 共存规则',false,'待机，请在开始加速后重新诊断',true);
+						else{
+							row('UU 例外规则标记',d.oc_rules,'未匹配全部预期规则，等待同步后再试');
+							row('加速设备地址集合',d.oc_devices,'加速设备未全部加入 uu_boosted');
+						}
+					}
+				}
 				note.textContent='检查完成';
 				btn.disabled=false;
 			} catch(e) {x.onerror();}

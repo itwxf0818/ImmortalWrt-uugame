@@ -35,6 +35,7 @@ jobs:
           lua5.1 ci/test-log.lua
           lua5.1 ci/test-monitor.lua
           node ci/test-monitor.js
+          node ci/test-ui.js
           busybox ash ci/test-guard.sh
           busybox ash ci/test-boot.sh
           busybox ash ci/test-schedule.sh

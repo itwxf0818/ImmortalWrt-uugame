@@ -32,7 +32,7 @@ function clear_log()
 end
 
 function core_log()
-	local text = require("luci.sys").exec([[logread | grep -E ' uu-log-view: cleared$|uu-core:|uu-guard:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -vE 'https?://|token=|uuid=|password=' | tail -n 80]])
+	local text = require("luci.sys").exec([[logread | grep -E ' uu-log-view: cleared$|uu-core:|uu-guard:|uuplugin-boot:|uu-(sync|openclash):|uuplugin\[' | grep -viE 'https?://|token=|uuid=|password=|key[12]=' | tail -n 80]])
 	text = text:gsub("^.* uu%-log%-view: cleared\n?", "")
 	luci.http.prepare_content("text/plain; charset=utf-8")
 	luci.http.write(text)
@@ -59,6 +59,37 @@ function diagnose()
 	d.connected = det:match("cloud=[^\r\n]+:16000") ~= nil
 	d.tunnel = sys.call("ip -o link show | grep -qE ': tun16[0-9]*[:@]'") == 0
 	d.boosted = det:match("boosted=[^\r\n]+") ~= nil
+	-- Only inspect fw4 on explicit request. Never send rule text to the browser.
+	d.oc_running = det:match("\nopenclash=[1-9]") ~= nil
+	d.oc_off = sys.exec("uci -q get 'uuplugin.@uuplugin[0].openclash_mode'"):match("^off%s*$") ~= nil
+	if d.oc_running and not d.oc_off then
+		local wanted = fs.readfile("/var/run/uu-openclash.want") or ""
+		local tags = {}
+		for tag in wanted:gmatch("uu%-sync%-[%w_%-]+|") do
+			tags[#tags+1] = 'comment "' .. tag:sub(1,-2) .. '"'
+		end
+		local complete = #tags > 0
+		d.oc_chain = false
+		for _, chain in ipairs({"openclash","openclash_mangle"}) do
+			local rules = sys.exec("nft list chain inet fw4 " .. chain .. " 2>/dev/null")
+			if rules:find("chain " .. chain .. " {",1,true) then
+				d.oc_chain = true
+				for _,tag in ipairs(tags) do
+					if not rules:find(tag,1,true) then complete=false end
+				end
+			end
+		end
+		d.oc_rules = d.oc_chain and complete
+		local members = {}
+		local set = sys.exec("nft list set inet fw4 uu_boosted 2>/dev/null")
+		for ip in set:gmatch("%d+%.%d+%.%d+%.%d+") do members[ip]=true end
+		local active = det:match("\nboosted=([^\r\n]*)") or ""
+		d.oc_devices = false
+		for ip in active:gmatch("%S+") do
+			if not members[ip] then d.oc_devices=false; break end
+			d.oc_devices=true
+		end
+	end
 	http.prepare_content("application/json")
 	http.write_json(d)
 end

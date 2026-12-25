@@ -48,3 +48,24 @@ http.status = function(code) result = code end
 ctl.core_action()
 assert(result == 400)
 print("Diagnostic privacy and action checks passed")
+
+local ips = "192.0.2.10"
+local rule = 'comment "uu-sync-dest"'
+package.loaded["nixio.fs"].readfile = function(p)
+	assert(p == "/var/run/uu-openclash.want")
+	return "uu-sync-dest|ip saddr . ip daddr @uu_dev_dests\n"
+end
+package.loaded["luci.sys"].exec = function(cmd)
+	if cmd:find("uu-detect",1,true) then return "ours=10\nopenclash=23\nboosted=192.0.2.1\n" end
+	if cmd:find("nft list chain",1,true) then return "chain openclash { "..rule.." }" end
+	if cmd:find("nft list set",1,true) then return "elements = { "..ips.." }" end
+	return ""
+end
+ctl.diagnose()
+assert(result.oc_running and result.oc_rules and not result.oc_devices)
+ips="192.0.2.10, 192.0.2.1"
+rule='comment "uu-sync-dest-extra"'
+ctl.diagnose()
+assert(not result.oc_rules and result.oc_devices)
+for _, v in pairs(result) do assert(type(v) == "boolean") end
+print("Read-only OpenClash checks passed")

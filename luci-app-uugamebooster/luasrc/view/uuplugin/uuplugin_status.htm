@@ -1,69 +1,19 @@
-<style type="text/css">
-/* Layout comes from LuCI's own cbi-value / cbi-value-title / cbi-value-field
-   classes, so labels pick up the theme's normal label colour and the rows line
-   up with the settings form below. Only the bits LuCI has no class for are
-   styled here, and those derive from currentColor so they work on light and
-   dark themes alike. */
-#uu-status .uu-dot {
-	display: inline-block;
-	width: .6em;
-	height: .6em;
-	border-radius: 50%;
-	margin-right: .5em;
-	background: rgba(128, 128, 128, .45);
-}
-#uu-status .ok   { background: #3fa14a; }
-#uu-status .bad  { background: #e05252; }
-#uu-status .warn { background: #e0912f; }
-#uu-status .t-ok   { color: #3fa14a; font-weight: 600; }
-#uu-status .t-bad  { color: #e05252; font-weight: 600; }
-#uu-status .t-warn { color: #e0912f; font-weight: 600; }
-
-/* One pill per proxy. Borders derive from currentColor so the row reads the
-   same on a light and a dark theme without knowing which one is in use. */
-#uu-status .uu-chip {
-	display: inline-block;
-	padding: .12em .55em;
-	margin: .15em .35em .15em 0;
-	border: 1px solid rgba(128, 128, 128, .35);
-	border-radius: 1em;
-	line-height: 1.7;
-	white-space: nowrap;
-}
-
-#uu-status .uu-muted { opacity: .6; }
-#uu-status .uu-num { font-weight: 600; }
-
-/* Inherit the surrounding colour: themes otherwise force a dark foreground on
-   <code>, which vanishes against a dark panel. */
-#uu-status code {
-	color: inherit;
-	background: rgba(128, 128, 128, .20);
-	border: 1px solid rgba(128, 128, 128, .26);
-	padding: .08em .45em;
-	border-radius: 3px;
-	font-size: .92em;
-	white-space: nowrap;
-}
-
-#uu-status .uu-alert {
-	margin: .5em 0;
-	padding: .65em .85em;
-	border-left: 3px solid #e05252;
-	background: rgba(224, 82, 82, .12);
-	border-radius: 3px;
-	line-height: 1.6;
-}
+<style>
+#uu-status {font-size:inherit;line-height:1.6;overflow-wrap:anywhere}
+#uu-status .uu-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15em),1fr));gap:.8em;margin:.65em 0}
+#uu-status .uu-tile {padding:.85em 1em;border:1px solid rgba(128,128,128,.28);border-radius:8px;min-width:0}
+#uu-status .uu-tile strong {display:block;font-size:1.2em;margin:.16em 0}
+#uu-status .uu-sub {opacity:.78;font-size:.94em}
+#uu-status .uu-chip {display:inline-block;padding:.16em .8em;margin:.25em .45em .25em 0;border:1px solid rgba(128,128,128,.3);border-radius:1.2em}
+#uu-status .uu-alert {padding:.55em 1em;margin:.4em 0;border-left:3px solid #c67823;background:rgba(205,133,20,.09)}
+#uu-status .uu-good {color:#188560}
+#uu-status .uu-warn {color:#c2721d}
+#uu-status .uu-bad {color:#ce4545}
+.uu-history {width:100%;min-width:0;line-height:1.7}
+.uu-history h4 {margin:1em 0 .4em;border-left:3px solid #367acb;padding-left:.65em}
+.uu-history ul {padding-left:1.6em;list-style:disc}
 </style>
-
 <script type="text/javascript">//<![CDATA[
-function uuRow(k, v, last) {
-	return '<div class="cbi-value' + (last ? ' cbi-value-last' : '') + '">' +
-	       '<label class="cbi-value-title">' + k + '</label>' +
-	       '<div class="cbi-value-field">' + v + '</div>' +
-	       '</div>';
-}
-
 var uuUrl = '<%=url([[admin]], [[services]], [[uuplugin]], [[status]])%>';
 
 // Modified by ImmortalWrt-uugame: distinguish idle OpenClash and update status.
@@ -78,7 +28,7 @@ function uuRender(d) {
 		document.getElementById("uu-check").disabled = !!d.busy;
 		var unavailable = d.busy || !d.running || d.build !== 'generic' || d.boosted || d.foreign;
 		var source = {official:'网易官方下载',cache:'本地缓存',rollback:'手动回退'};
-		document.getElementById("uu-source").textContent = '核心来源　' + (d.current && source[d.source] ? source[d.source] + ' · 安装校验通过' : '暂无记录');
+		document.getElementById("uu-source").textContent = '核心来源　' + (d.current && source[d.source] ? source[d.source] + ' · 安装校验通过' : d.current ? '当前核心未记录安装来源' : '暂无记录');
 		document.getElementById("uu-cache-info").textContent = '本地缓存　' + (d.cached || '暂无') + '　　可回退版本　' + (d.previous || '暂无');
 		document.getElementById("uu-checks").textContent = '上次查询成功　' + (d.checked || '暂无') + '　　下次计划　' + d.next_check;
 		var update = document.getElementById("uu-update");
@@ -90,120 +40,41 @@ function uuRender(d) {
 		document.getElementById("uu-restart").disabled = !!(d.busy || !d.running || !d.enabled || d.foreign);
 		document.getElementById("uu-stop").disabled = !!(d.busy || !d.running);
 	}
-		var el = document.getElementById('uu-status');
-		if (!d || !el) return;
-
-		// Rows are collected first and rendered last, so whichever one comes out
-		// last gets the cbi-value-last class regardless of which proxies are
-		// installed. The panel used to spell that out by hand for every
-		// combination, and adding a proxy meant editing all of them again.
-		var rows = [], alerts = '';
-		function row(k, v) { rows.push([k, v]); }
-
-		// "Running" alone is misleading: after every start the plugin has to
-		// reach NetEase before the phone app can find the router.
-		var svc;
-		if (d.phase == 'ready')
-			svc = '<span class="uu-dot ok"></span><span class="t-ok"><%:Ready%></span>';
-		else if (d.phase == 'starting')
-			svc = '<span class="uu-dot warn"></span><span class="t-warn"><%:Starting%>&hellip;</span>' +
-			      ' <span class="uu-muted">&ndash; <%:no connection to NetEase yet%></span>';
-		else
-			svc = '<span class="uu-dot bad"></span><span class="t-bad"><%:Not running%></span>';
-		row('<%:Service%>', svc);
-		row('插件版本', 'LuCI ' + (d.plugin || '未知') + '　网易核心 ' + (d.current || '暂无版本记录'));
-		if (d.started) row('核心启动时间', d.started);
-
-		// The control server address says which NetEase endpoint the tunnel is
-		// talking to, and it changes between sessions.
-		if (d.running) {
-			row('<%:NetEase link%>', d.cloud
-				? '<span class="uu-dot ok"></span><code>' + d.cloud + '</code>'
-				: '<span class="uu-muted"><%:connecting%>&hellip;</span>');
-		}
-
-		if (d.no_bootstart) {
-			alerts += '<div class="uu-alert"><span class="t-bad"><%:Will not start after a reboot%></span><br />' +
-			     '<%:Boot start is off although the service is enabled. Save & Apply, or run%> ' +
-			     '<code>/etc/init.d/uuplugin enable</code><%:, to turn it back on.%></div>';
-		}
-
-		if (d.foreign) {
-			alerts += '<div class="uu-alert"><span class="t-bad"><%:Conflicting UU installation%></span><br />' +
-			     '<code>' + d.foreign + '</code><br />' +
-			     '<%:It owns the PID file, so this service cannot start. Run%> ' +
-			     '<code>/etc/init.d/uuplugin takeover</code> <%:to hand over.%></div>';
-		}
-
-		var buildText = {
-			'oem-native':   '<%:vendor build, running natively - consoles, PCs and phones%>',
-			'oem-emulated': '<%:vendor build, emulated - consoles, PCs and phones%>',
-			'generic':      '<%:standard build - game consoles only%>'
-		}[d.build] || '';
-		row('运行架构', '<code>' + (d.arch || '?') + '</code>' +
-			(buildText ? ' <span class="uu-muted">' + buildText + '</span>' : '') +
-			(d.dnat_fallback ? '<br /><span class="uu-muted"><%:iptables here has no DNAT target; nftables handles the UU DNS redirect instead.%></span>' : ''));
-
-		row('<%:Tunnel%>', d.tun
-			? '<code>' + d.tun + '</code>'
-			: '<span class="uu-muted"><%:none yet%></span>');
-
-		row('<%:Boosted devices%>', d.boosted
-			? '<span class="uu-dot ok"></span><code>' +
-			  d.boosted.replace(/ /g, '</code> <code>') + '</code>'
-			: '<span class="uu-muted"><%:none - boost a device in the UU app%></span>');
-
-		// One line for all of them. A row per proxy plus a row per exemption
-		// pushed everything else off the panel once four were installed, and
-		// the only things worth scanning are "is it on" and "how many
-		// destinations are currently kept out of it".
-		if (d.sync && d.sync.length) {
-			var chips = [];
-			d.sync.forEach(function(s) {
-				if (s.mode == 'off') {
-					chips.push('<span class="uu-chip">' +
-						'<span class="uu-dot"></span>' +
-						'<span class="uu-muted">' + s.label +
-						' <%:left alone%></span></span>');
-					return;
-				}
-
-				if (!s.running) {
-					chips.push('<span class="uu-chip">' +
-						'<span class="uu-dot warn"></span>' +
-						'<span class="t-warn">' + s.label + '</span> ' +
-						'<span class="uu-muted"><%:not running%></span></span>');
-					return;
-				}
-
-				// The count means different things per mode: destinations kept
-				// out of a split, or devices taken off the proxy entirely.
-				var chip = '<span class="uu-chip">' +
-					'<span class="uu-dot ok"></span>' +
-					'<span class="t-ok">' + s.label + '</span>' +
-					((s.exempted > 0)
-						? ' <span class="uu-num">' + s.exempted + '</span>' +
-						  ' <span class="uu-muted">' +
-						  ((s.mode == 'bypass')
-							? '<%:devices excluded%>'
-							: '<%:exempted%>') +
-						  '</span>'
-						: ' <span class="uu-muted">' + (s.label === "OpenClash" && !d.boosted ? "待机，暂无加速设备" : "<%:nothing to exempt%>") + '</span>');
-
-				// A proxy installed in a mode this cannot reach: worth a mark,
-				// not a whole row.
-				if (s.note == 'tun-only')
-					chip += ' <span class="t-warn" title="<%:Only its TUN mode with auto-redirect is handled.%>">!</span>';
-
-				chips.push(chip + '</span>');
-			});
-			row('<%:Coexistence%>', chips.join(' '));
-		}
-
-		var h = '';
-		for (var i = 0; i < rows.length; i++)
-			h += uuRow(rows[i][0], rows[i][1], i == rows.length - 1);
-		el.innerHTML = h + alerts;
+	var el=document.getElementById('uu-status');
+	if (!el) return;
+	function node(parent,tag,cls,text){
+		var n=document.createElement(tag);
+		n.className=cls;
+		if(text!=null)n.textContent=text;
+		parent.appendChild(n);return n;
+	}
+	var fragment=document.createDocumentFragment(),grid=node(fragment,'div','uu-grid');
+	function tile(label,value,detail,color){
+		var item=node(grid,'div','uu-tile');
+		node(item,'span','uu-sub',label);
+		node(item,'strong',color||'',value);
+		node(item,'span','uu-sub',detail);
+	}
+	tile('UU 服务',d.ready?'就绪':d.running?'连接中':d.stopped?'手动停止':d.enabled?'未运行':'已禁用',
+		d.running&&d.started?'启动于 '+d.started:d.enabled?'已启用':'可在基本设置中开启',
+		d.ready?'uu-good':d.running?'uu-warn':d.enabled&&!d.stopped?'uu-bad':'');
+	var fake=/^198[.](18|19)[.]/.test(d.cloud||'');
+	tile('网易连接',d.cloud?'已建立':d.running?'等待连接':'未连接',
+		d.cloud?d.cloud+(fake?' · 疑似 Fake-IP':''):d.running?'可在网络诊断中检查连接':'等待服务启动',d.cloud?'uu-good':'');
+	var ips=(d.boosted||'').split(/\s+/).filter(Boolean);
+	tile('加速设备',ips.length+' 台',ips.length?ips.join('、')+' · '+(d.tun||'等待隧道'):(d.tun||'在 UU App 中选择设备'),ips.length?'uu-good':'');
+	tile('LuCI 插件 '+(d.plugin||''),'核心 '+(d.current||'暂无版本记录'),(d.arch||'')+' · '+({'generic':'游戏主机通用版','oem-native':'厂商版','oem-emulated':'厂商版（模拟运行）'}[d.build]||'等待启动'));
+	if(Array.isArray(d.sync))d.sync.forEach(function(s){
+		var state=s.mode==='off'?'未改动':!s.running?'未运行':s.note==='tun-only'?'仅支持 TUN 模式':
+			s.exempted>0?s.exempted+(s.mode==='bypass'?' 台设备已绕过':' 条例外'):ips.length?'暂无例外':'待机';
+		node(fragment,'span','uu-chip',s.label+' · '+state);
+	});
+	function alertRow(t){node(fragment,'div','uu-alert',t);}
+	if(d.no_bootstart)alertRow('开机启动链接缺失。请在基本设置中保存并应用。');
+	if(d.foreign)alertRow('检测到其他 UU 实例，请先确认服务来源。'+d.foreign);
+	if(d.dnat_fallback)alertRow('已改用 nftables 处理 DNS 重定向。');
+	if(d.enabled&&!d.running&&!d.stopped)alertRow('服务未运行，请查看运行日志或执行网络诊断。');
+	el.textContent='';el.appendChild(fragment);
 }
 
 // Deliberately not XHR.poll(). Two reasons, both things that went wrong with it:
@@ -214,7 +85,11 @@ function uuRender(d) {
 //
 // A plain interval starts immediately, survives the apply overlay, and a bad
 // response cannot stop the loop.
-var uuPending = false;
+var uuPending = false, uuFailures = 0;
+function uuStale(){
+	var warning=document.getElementById('uu-stale');
+	if(++uuFailures>=2 && warning)warning.textContent='暂时无法刷新，以下是上次状态。请检查路由器连接或重新登录。';
+}
 function uuFetch() {
 	if (uuPending || document.hidden)
 		return;                  // no point polling a tab nobody is looking at
@@ -223,11 +98,18 @@ function uuFetch() {
 	x.timeout = 8000;
 	x.onloadend = function() { uuPending = false; };
 	x.open('GET', uuUrl + '?_=' + Date.now(), true);
+	x.onerror=x.ontimeout=uuStale;
 	x.onload = function() {
 		try {
-			uuRender(JSON.parse(x.responseText));
+			if(x.status!==200)return uuStale();
+			var data=JSON.parse(x.responseText);
+			if(!data || !data.phase)return uuStale();
+			uuRender(data);
+			uuFailures=0;
+			var warning=document.getElementById('uu-stale');
+			if(warning)warning.textContent='';
 		} catch (e) {
-			/* Keep polling. One bad response is not a reason to stop. */
+			uuStale();
 		}
 	};
 	x.send();
@@ -242,5 +124,6 @@ document.addEventListener('visibilitychange', function() {
 
 <fieldset class="cbi-section">
 	<legend><%:Status%></legend>
+	<div id="uu-stale" role="status" style="color:#c2721d"></div>
 	<div id="uu-status"><em><%:Collecting data...%></em></div>
 </fieldset>
