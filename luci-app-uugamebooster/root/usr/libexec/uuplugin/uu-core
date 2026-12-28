@@ -181,6 +181,23 @@ cleanup() {
 	[ -z "$tmp" ] || rm -rf "$tmp"
 	rmdir "$state/lock"
 }
+# Only cold boots without a valid cache need network readiness. Bound the
+# wait and let curl handle IPv6-only, custom routing or missing tools.
+wait_network() {
+	local attempt=0
+	while [ "$attempt" -lt 5 ]; do
+		[ -f /var/run/uuplugin-boot ] || return 1
+		if ip -4 route show default 2>/dev/null | grep -q '^default' &&
+		   timeout 2 nslookup router.uu.163.com >/dev/null 2>&1; then
+			[ -f /var/run/uuplugin-boot ]
+			return $?
+		fi
+		[ "$attempt" != 0 ] || note "等待默认路由和网易域名解析"
+		attempt=$((attempt + 1))
+		sleep 2
+	done
+	[ -f /var/run/uuplugin-boot ]
+}
 main() {
 	case "$action" in boot|install|check|update|auto|rollback|remember|cache) ;; *) return 2 ;; esac
 	mkdir -p -m 755 "$base" || return 1
@@ -211,6 +228,7 @@ main() {
 			fi ;;
 	esac
 	if [ "$source" = official ]; then
+		if [ "$action" = boot ]; then wait_network || exit 1; fi
 		note "正在检查网易官方版本"
 		metadata || fail "网易版本信息解析失败"
 	fi

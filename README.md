@@ -1,10 +1,10 @@
 # UU 游戏加速器 · ImmortalWrt
 
-**正式版 4.0-r4**　·　ImmortalWrt 25.12.x　·　x86_64　·　APK
+**正式版 4.1-r1**　·　ImmortalWrt 25.12.x　·　x86_64　·　APK
 
 在路由器上管理网易 UU，查看加速设备、隧道流量和网络状态。游戏和设备在手机 UU App 中选择。
 
-[界面预览](docs/ui/README.md) · [编译与升级](docs/install.md) · [核心更新与回退](docs/core.md) · [故障排查](docs/troubleshooting.md) · [版本记录](CHANGELOG.md)
+[下载 APK](https://github.com/itwxf0818/ImmortalWrt-uugame/releases) · [界面预览](docs/ui/README.md) · [编译与升级](docs/install.md) · [核心更新与回退](docs/core.md) · [故障排查](docs/troubleshooting.md) · [版本记录](CHANGELOG.md)
 
 ## 界面预览
 
@@ -29,7 +29,7 @@
 | 选择游戏主机或厂商版核心 | 加速对象 |
 | 设置 OpenClash 等代理的分流方式 | 共存方式 |
 | 按 IP 或 MAC 限制 UU 可发现的设备 | 设备可见性 |
-| 查看设备、速度和近一分钟流量曲线 | 加速监控 |
+| 查看流量曲线、核心 CPU、常驻内存和 OpenClash 同步状态 | 加速监控 |
 | 检查新版、设置定时更新、管理缓存和回退 | 核心管理 |
 | 排查联网、升级备份和共存规则 | 网络诊断、运行日志 |
 
@@ -37,7 +37,7 @@
 
 | 组件 | 来源 | 更新方式 |
 | --- | --- | --- |
-| LuCI 插件 4.0-r4 | 本仓库独立维护 | 使用 `main` 编译固件或插件包 |
+| LuCI 插件 4.1-r1 | 本仓库独立维护 | 使用 `main` 编译固件或插件包 |
 | 网易 UU 加速核心 | 网易官方 | 在路由器上手动检查，或启用每日、每周更新 |
 
 本仓库不再自动同步社区上游。网易核心单独发布，安装包不含网易二进制文件。

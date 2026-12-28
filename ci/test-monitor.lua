@@ -23,3 +23,13 @@ e={tun="tun163"}
 m.populate(e,"ours=123\n",fs,uci)
 assert(#e.devices==0 and #e.links==0)
 print("Live telemetry checks passed")
+
+data["/proc/stat"]="cpu 100 0 100 500 25 25 25 25 700 300\n"
+data["/proc/123/status"]="VmRSS:\t2048 kB\n"
+data["/proc/123/stat"]="123 (uu process) S "..string.rep("0 ",10).."14 26 "..string.rep("0 ",6).."90000 42"
+m.populate(e,"ours=123\n",fs,uci,false)
+assert(e.resources==nil)
+m.populate(e,"ours=123\n",fs,uci,true)
+assert(e.resources.ticks==40 and e.resources.total==800 and e.resources.rss==2048)
+assert(e.resources.instance=="123-90000")
+print("On-demand CPU and RSS passed")

@@ -318,7 +318,7 @@ teardown() {
 cleanup() {
 	teardown
 	type sync_on_cleanup >/dev/null 2>&1 && sync_on_cleanup
-	rm -f "$STATE" "$SIG" "$NFT_TMP"
+	rm -f "$STATE" "$SIG" "$NFT_TMP" "$STATE.failed"
 	log "$LABEL exemptions removed."
 }
 
@@ -405,6 +405,13 @@ run_sync() {
 			fi
 		done
 
+		# Change the marker only on transitions. The last successful state
+		# remains available during a failed refresh.
+		if [ "$ok" != 1 ]; then
+			[ -e "$STATE.failed" ] || : > "$STATE.failed"
+		elif [ -e "$STATE.failed" ]; then
+			rm -f "$STATE.failed"
+		fi
 		if [ "$ok" = "1" ]; then
 			previous_deadline="$deadline"
 			[ "$rules_changed" = "0" ] || printf '%s\n' "$want" > "$WANT"

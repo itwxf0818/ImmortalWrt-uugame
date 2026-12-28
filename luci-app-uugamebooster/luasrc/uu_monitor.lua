@@ -23,12 +23,27 @@ local function names(fs, active)
 	return devices
 end
 
-function M.populate(e, det, fs, uci)
+-- CPU counters are compared by the browser. No sleep or separate sampler.
+local function resources(fs, pid, started, ticks)
+	local total, count = 0, 0
+	local cpu = (fs.readfile("/proc/stat") or ""):match("^cpu%s+([^\n]+)")
+	for field in (cpu or ""):gmatch("%d+") do
+		count = count + 1
+		if count > 8 then break end -- guest time is included in user time
+		total = total + tonumber(field)
+	end
+	local status = fs.readfile("/proc/"..pid.."/status") or ""
+	return { instance = pid.."-"..started, ticks = ticks,
+		total = count >= 4 and total or nil,
+		rss = tonumber(status:match("VmRSS:%s*(%d+)")) }
+end
+
+function M.populate(e, det, fs, uci, monitor)
 	local function read(p) return fs.readfile(p) or "" end
 	local function number(p) return tonumber(read(p):match("^(%d+)")) end
 	local pid = det:match("^ours=(%d+)")
 	local up = tonumber(read("/proc/uptime"):match("^([%d.]+)"))
-	e.plugin = "4.0-r4"
+	e.plugin = "4.1-r1"
 	e.guard = uci:get_first("uuplugin","uuplugin","auto_recover") == "1"
 	e.stopped = fs.access("/var/run/uu-manual-stop") and true or false
 	e.guard_state = read("/var/run/uu-guard/state"):match("^%a+")
@@ -38,10 +53,15 @@ function M.populate(e, det, fs, uci)
 	e.sample = up
 	-- Linux x86_64 exports /proc/PID/stat field 22 in USER_HZ (100).
 	local rest = read("/proc/"..pid.."/stat"):match("^%d+ %(.+%) (.+)")
-	local n = 2
+	local n, user, system = 2
 	for val in (rest or ""):gmatch("%S+") do
 		n = n + 1
+		if n == 14 then user = tonumber(val) end
+		if n == 15 then system = tonumber(val) end
 		if n == 22 and tonumber(val) then
+			if monitor and user and system then
+				e.resources = resources(fs, pid, val, user + system)
+			end
 			e.age = math.max(0, math.floor(up - tonumber(val)/100))
 			e.started = os.date("%Y-%m-%d %H:%M:%S", os.time()-e.age)
 			break

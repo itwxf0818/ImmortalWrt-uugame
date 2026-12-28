@@ -4,7 +4,7 @@ set -eu
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 core=luci-app-uugamebooster/root/usr/libexec/uuplugin/uu-core
-sed -e 's|^cache=/usr/share/uuplugin-cache$|cache="$dir/cache"|' -e '/^main$/d' -e 's|^base=/var/tmp$|base="$dir/run"|' \
+sed -e 's|/var/run/uuplugin-boot|$dir/ticket|g' -e 's|^cache=/usr/share/uuplugin-cache$|cache="$dir/cache"|' -e '/^main$/d' -e 's|^base=/var/tmp$|base="$dir/run"|' \
     -e 's|^init=/etc/init.d/uuplugin$|init=fake_init|' \
     -e 's|^detect=/usr/libexec/uuplugin/uu-detect$|detect=fake_status|' \
     -e 's|/sys/class/net/|$dir/net/|' -e 's/==\"0\"/==uid/' \
@@ -34,6 +34,8 @@ run() (
 	cfg() { case "$1" in arch) echo auto;; enabled) echo 1;; core_auto) echo "$auto";; esac; }
 	logger() { echo "$*"; }
 	sleep() { :; }
+	ip() { echo probe >> "$dir/probes"; echo default; }
+	timeout() { return 0; }
 	fake_init() { echo "$1" >> "$dir/events"; }
 	fake_status() {
 		printf 'ours=23\nbuild=generic\nforeign=\nboosted=%s\n' "$busy"
@@ -49,13 +51,29 @@ run() (
 	}
 	main
 )
+(
+	set +eu
+	action=boot
+	. "$dir/lib"
+	note() { :; }
+	ip() { :; }
+	sleep() { echo tick >> "$dir/wait"; }
+	touch "$dir/ticket"
+	wait_network || exit 1
+	test "$(wc -l < "$dir/wait")" -eq 5 || exit 1
+	sleep() { rm -f "$dir/ticket"; }
+	if wait_network; then exit 1; fi
+)
 reject() { if run "$1"; then echo "unexpected success: $1"; exit 1; fi; }
+touch "$dir/ticket"
 run boot
+test "$(wc -l < "$dir/probes")" -eq 1
 run remember
 test -s "$dir/cache/index"
 rm -rf "$dir/run/uu"
 host=example.invalid
 run boot
+test "$(wc -l < "$dir/probes")" -eq 1
 grep -qx cache "$dir/run/uu/.source"
 host=uurouter.gdl.netease.com
 current="$dir/run/uu/.version"

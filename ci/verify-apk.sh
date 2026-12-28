@@ -102,3 +102,19 @@ test -s "$stage/www/luci-static/resources/view/uuplugin.js"
 test -s "$stage/usr/share/rpcd/acl.d/luci-app-uugamebooster.json"
 test ! -e "$stage/usr/lib/lua/luci/model/cbi/uuplugin.lua"
 test ! -d "$stage/usr/lib/lua/luci/view/uuplugin"
+
+# Export only after all APK checks pass. Never export the SDK signing keys.
+if [[ -n "${UU_APK_OUT:-}" ]]; then
+    version=$(sed -n 's/^PKG_VERSION:=//p' "$feed/luci-app-uugamebooster/Makefile")
+    revision=$(sed -n 's/^PKG_RELEASE:=//p' "$feed/luci-app-uugamebooster/Makefile")
+    pkg=$(basename "${packages[0]}")
+    [[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ && "$revision" =~ ^[0-9]+$ ]]
+    [[ "$pkg" == "luci-app-uugamebooster-$version-r$revision.apk" ]]
+    mkdir "$UU_APK_OUT"
+    cp "${packages[0]}" "$UU_APK_OUT/$pkg"
+    cd "$UU_APK_OUT"
+    sha256sum "$pkg" > SHA256SUMS
+    printf 'ImmortalWrt %s · x86_64 · LuCI APK\n\n' "$release" > notes.md
+    awk -v ver="$version-r$revision" '/^## / { if (show) exit; show=($2==ver); next } show' "$feed/CHANGELOG.md" >> notes.md
+    printf '\n仅含 LuCI 插件，网易核心单独下载。此包由独立 SDK 构建，签名密钥与固件源可能不同。请先核对 SHA256SUMS 并备份配置。\n' >> notes.md
+fi

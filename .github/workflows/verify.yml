@@ -51,5 +51,45 @@ jobs:
           PATH="$RUNNER_TEMP/uu-tools:$PATH" busybox ash ci/test-core.sh
       - name: 编译并检查 APK
         env:
+          UU_APK_OUT: ${{ runner.temp }}/uu-apk
           SDK_VERSION: ${{ inputs.sdk_version || 'latest' }}
         run: bash ci/verify-apk.sh "$SDK_VERSION"
+      - name: 保存已验证的 APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: uu-apk-x86-64
+          path: ${{ runner.temp }}/uu-apk/
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true
+
+  release:
+    needs: apk
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: 发布新版本，不覆盖已有版本
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" -n uu-apk-x86-64 -D dist
+          cd dist
+          packages=(luci-app-uugamebooster-*.apk)
+          [[ ${#packages[@]} == 1 && -f "${packages[0]}" ]]
+          pkg=${packages[0]}
+          [[ "$pkg" =~ ^luci-app-uugamebooster-([0-9]+(\.[0-9]+)+-r[0-9]+)\.apk$ ]]
+          tag="v${BASH_REMATCH[1]}"
+          [[ "$(sha256sum "$pkg")" == "$(cat SHA256SUMS)" ]]
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag 已发布，跳过"
+            exit 0
+          fi
+          gh release create "$tag" "$pkg" SHA256SUMS --target "$GITHUB_SHA" \
+            --title "UU 游戏加速器 $tag · ImmortalWrt x86_64" --notes-file notes.md

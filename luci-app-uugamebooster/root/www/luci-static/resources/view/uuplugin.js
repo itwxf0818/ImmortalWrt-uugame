@@ -99,6 +99,7 @@ const styles = `
 #uu-log .line {padding:.48em .8em;border-bottom:1px solid rgba(128,128,128,.16);font:inherit;overflow-wrap:anywhere}
 #uu-log .line:last-child {border-bottom:none}
 #uu-log .line b {font-size:.88em;margin-right:.7em}
+#uu-log .recovered {border-left:3px solid #16836b;background:rgba(22,131,107,.07)}
 #uu-log .error {background:rgba(211,60,45,.07);border-left:3px solid #cc5145}
 #uu-log .warn {background:rgba(211,154,45,.08);border-left:3px solid #ce892b}
 #uu-log .info {border-left:3px solid transparent}
@@ -248,7 +249,7 @@ const styles = `
 const markup = {
 	logs: `<div id="uu-log-view">
 <div style="display:flex;gap:.5em;align-items:center;flex-wrap:wrap;margin-bottom:.6em">
-<select id="uu-log-level" aria-label="日志级别" style="width:auto"><option value="">全部级别</option><option value="error">错误</option><option value="warn">提醒</option><option value="info">信息</option></select>
+<select id="uu-log-level" aria-label="日志级别" style="width:auto"><option value="">全部级别</option><option value="error">错误</option><option value="recovered">已恢复</option><option value="warn">提醒</option><option value="info">信息</option></select>
 <input type="search" placeholder="搜索日志" aria-label="搜索日志" id="uu-log-text" />
 <button type="button" class="cbi-button" id="uu-refresh">刷新日志</button>
 <button type="button" class="cbi-button cbi-button-remove" id="uu-clear">清除日志</button>
@@ -295,6 +296,13 @@ const markup = {
 <div class="uu-down">↓ 下载<strong id="uu-down">—</strong></div>
 <div>隧道累计收发<strong id="uu-total">—</strong></div>
 </div>
+<div class="uu-grid">
+<div>核心 CPU<strong id="uu-cpu">—</strong></div>
+<div>常驻内存 RSS<strong id="uu-rss">—</strong></div>
+<div>OpenClash 同步<strong id="uu-sync-state">—</strong></div>
+<div><span id="uu-sync-label">例外网段</span><strong id="uu-sync-count">—</strong></div>
+</div>
+<small>CPU 按整机总算力计算。内存包含共享页。分流显示最近成功写入的网段或设备数，实际线路请结合游戏连接判断。</small>
 <div id="uu-chart-wrap" hidden>
 <small id="uu-scale"></small>
 <canvas id="uu-chart" width="960" height="210" aria-label="近一分钟的隧道上传及下载速度"></canvas>
@@ -309,6 +317,7 @@ const markup = {
 	releases: `<div class="uu-history">
 <h3>插件版本说明</h3>
 <p>这里记录 LuCI 插件的变化。网易加速核心单独更新，当前版本可在“核心管理”中查看。</p>
+<h4>4.1-r1 · 运行状态与启动</h4><p>监控页新增核心 CPU、常驻内存和 OpenClash 同步状态。开机下载前短暂等待网络，启动重试成功后标记已恢复的连接错误。</p>
 <h4>4.0-r4 · 加速监控</h4><p>修复切换页面后流量曲线断开的问题。上传用绿实线，下载用蓝虚线，速率接近时也能区分。</p>
 <h4>4.0-r3 · 性能与稳定性</h4><p>减少后台重复检查。普通页面每 5 秒刷新，监控和核心管理页保持每秒刷新。连接异常时自动延长重试间隔。</p>
 <h4>4.0-r2 · 界面优化</h4><p>新增侧栏导航、移动端横向标签和深色配色。</p>
@@ -375,7 +384,29 @@ const byId = id => root.querySelector("#" + id);
 			});
 			c.setLineDash([]);
 		}
+		var previous=null;
+		function renderResources(d){
+			const r=d.resources, p=previous;
+			let cpu='—';
+			if(r && p && r.instance===p.instance && r.total>p.total && r.ticks>=p.ticks &&
+				d.sample>p.time && d.sample-p.time<=maxInterval){
+				const pct=100*(r.ticks-p.ticks)/(r.total-p.total);
+				if(pct<=100)cpu=pct.toFixed(1)+'%';
+			}
+			previous=r?Object.assign({time:d.sample},r):null;
+			put('cpu',cpu);
+			put('rss',r && Number.isFinite(r.rss)?bytes(r.rss*1024):'—');
+			const oc=Array.isArray(d.sync) && d.sync.find(s=>s.id==='openclash');
+			const state=!oc?'未检测到':oc.mode==='off'?'未启用':!oc.running?'代理未运行':
+				!d.boosted?'待机':oc.worker===false?'同步未运行':oc.failed?'同步失败':
+				oc.applied?'已同步':'等待同步';
+			put('sync-state',state);
+			put('sync-label',oc && oc.mode==='bypass'?'绕过设备':'例外网段');
+			put('sync-count',oc && oc.applied && d.boosted && oc.running && oc.mode!=='off'?
+				String(oc.exempted):'—');
+		}
 		monitor=function(d){
+			renderResources(d);
 			var links=Array.isArray(d.links)?d.links:[], devices=Array.isArray(d.devices)?d.devices:[];
 			var now=d.sample||0, dt=now-prevTime, next={}, tx=0,rx=0,total=0;
 			var key=links.map(function(l){return l.id;}).sort().join(',');
@@ -517,20 +548,28 @@ const byId = id => root.querySelector("#" + id);
 			return ['info',''];
 		}
 		function render(){
-			var needle=search.value.trim().toLowerCase(),count=0,errors=0;
+			var needle=search.value.trim().toLowerCase(),count=0,errors=0,recovered=0,installed=false;
 			log.textContent='';
 			lines.forEach(function(t){
 				var pair=classify(t),kind=pair[0];
+				// Newest first. Only an official installation in the same
+				// attempt resolves boot connection errors. Never hide other errors.
+				if(/uu-core: 已安装 [\d.]+ \(official\)\s*$/.test(t))installed=true;
+				if(/uu-core: 正在检查网易官方版本|uuplugin-boot: Plugin build:/.test(t))installed=false;
+				if(installed && /uuplugin-boot: curl: \((6|7|28)\)/.test(t)){
+					kind='recovered';recovered++;
+					pair[1]='后续重试已成功安装网易官方核心。';
+				}
 				if(kind==='error')errors++;
 				if((level.value&&kind!==level.value)||t.toLowerCase().indexOf(needle)<0)return;
 				var line=document.createElement('div'),tag=document.createElement('b');
-				tag.textContent={error:'错误',warn:'提醒',info:'信息'}[kind];
+				tag.textContent={error:'错误',recovered:'已恢复',warn:'提醒',info:'信息'}[kind];
 				line.className='line '+kind;
 				line.appendChild(tag);line.appendChild(document.createTextNode(t));
 				if(pair[1]){var hint=document.createElement('small');hint.textContent=pair[1];line.appendChild(hint);}
 				log.appendChild(line);count++;
 			});
-			byId('uu-log-count').textContent='显示 '+count+' / '+lines.length+' 条　历史错误 '+errors+' 条 · 最近 80 条记录，最新在上';
+			byId('uu-log-count').textContent='显示 '+count+' / '+lines.length+' 条　错误 '+errors+' 条 · 已恢复 '+recovered+' 条 · 最近 80 条记录，最新在上';
 			if(!count)log.textContent=lines.length?'没有匹配的记录':'暂无 UU 日志';
 			log.scrollTop=0;
 		}
@@ -673,7 +712,7 @@ return view.extend({
 				if (!live && !busy && !failures && now < nextIdle) return;
 				nextIdle = now + 5000;
 				pending = true;
-				return request.get(endpoint('status'), {timeout:8000}).then(res => {
+				return request.get(endpoint('status'), {timeout:8000, query:panels.monitor.offsetWidth?{monitor:'1'}:{}}).then(res => {
 					if (!res.ok) throw new Error();
 					const d = res.json();
 					if (!d || !d.phase) throw new Error();

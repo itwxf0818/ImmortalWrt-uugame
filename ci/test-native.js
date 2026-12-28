@@ -28,8 +28,8 @@ class XHR {
 	send(body){this.body=body;calls.push(this)}
 	reply(s){this.status=200;this.responseText=s;this.onload()}
 }
-let queries=0;
-const request={async get(url){if(url.endsWith("/status"))queries++;return {ok:true,json:()=>url.endsWith('/options')?
+let queries=0,monitorQueries=0;
+const request={async get(url,opt){if(opt?.query?.monitor)monitorQueries++;if(url.endsWith("/status"))queries++;return {ok:true,json:()=>url.endsWith('/options')?
 	{proxies:['passwall','openclash','ua3f'].map(id=>({id,label:id}))}:
 	{phase:'ready',ready:true,running:true,cloud:'198.18.0.28:16000',boosted:'192.0.2.1',build:'generic',enabled:true}}}};
 const alerts=[];
@@ -41,11 +41,11 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	await page.render(await page.load());
 	await new Promise(resolve=>setImmediate(resolve));
 	await refresh();
-	assert.equal(queries,1);
+	assert.equal(queries,1);assert.equal(monitorQueries,0);
 	const monitor=await fields._monitor.render();
 	monitor.offsetWidth=500;
 	await refresh();
-	assert.equal(queries,2);
+	assert.equal(queries,2);assert.equal(monitorQueries,1);
 	document.hidden=true;
 	await refresh();
 	assert.equal(queries,2);
@@ -84,6 +84,15 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	assert.equal(calls[0].url.split('?')[0],'admin/services/uuplugin/logs');
 	calls.shift().reply('uu-core: curl: (6) Could not resolve host');
 	assert(nodes['#uu-log'].textContent.includes('DNS'));
+	nodes['#uu-refresh'].onclick();
+	calls.shift().reply(['uuplugin-boot: curl: (6) prior attempt','uu-core: 正在检查网易官方版本',
+		'uuplugin-boot: curl: (7) failed','uuplugin-boot: curl: (28) timeout',
+		'uu-core: 校验失败','uu-core: 已安装 14.14.4 (official)','uuplugin-boot: curl: (6) new failure'].join('\n'));
+	assert(nodes['#uu-log-count'].textContent.includes('已恢复 2 条'));
+	nodes['#uu-log-level'].value='recovered';
+	nodes['#uu-log-level'].onchange();
+	assert(!nodes['#uu-log'].textContent.includes('校验失败'));
+	assert(nodes['#uu-log'].textContent.includes('后续重试'));
 	for (const [id,op] of [['check','core'],['clear','clearlog'],['diag','diagnose']]) {
 		nodes['#uu-'+id].onclick();
 		const x=calls.pop();
@@ -144,5 +153,15 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	assert.equal(paths.at(-1).path.length,0);
 	for(let t=30;t<110;t++)tick(t,200,'tun164');
 	assert.equal(paths.at(-1).path.length,61);
+	const snap=(sample,ticks,total,instance='a',failed=false)=>draw({sample,resources:{instance,ticks,total,rss:2048},
+		boosted:'192.0.2.1',sync:[{id:'openclash',running:true,worker:true,applied:true,exempted:3421,failed}]});
+	snap(120,40,800);snap(121,44,1200);
+	assert.equal(nodes['#uu-cpu'].textContent,'1.0%');
+	assert.equal(nodes['#uu-rss'].textContent,'2.0 MiB');
+	assert.equal(nodes['#uu-sync-state'].textContent,'已同步');
+	assert.equal(nodes['#uu-sync-count'].textContent,'3421');
+	snap(122,50,1600,'b',true);
+	assert.equal(nodes['#uu-cpu'].textContent,'—');
+	assert.equal(nodes['#uu-sync-state'].textContent,'同步失败');
 	console.log('Native chart: 5s polling, overlap, peak margin, gaps and resets passed');
 }

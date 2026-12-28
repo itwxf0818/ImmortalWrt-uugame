@@ -217,6 +217,7 @@ function act_status()
 	local fs  = require "nixio.fs"
 	local uci = require "luci.model.uci".cursor()
 	local e = {}
+	local monitor = luci.http.formvalue("monitor") == "1"
 
 	-- uu-detect distinguishes our instance from a competing UU install by
 	-- comparing /proc/<pid>/exe. Doing this inline with pgrep does not work:
@@ -302,6 +303,14 @@ function act_status()
 					or "cooperative",
 				exempted = lines("/var/run/uu-" .. b.id .. ".state"),
 			}
+			if monitor and b.id == "openclash" then
+				local base = "/var/run/uu-openclash"
+				local pid = (fs.readfile(base..".lock/pid") or ""):match("^(%d+)")
+				local cmd = pid and fs.readfile("/proc/"..pid.."/cmdline") or ""
+				entry.worker = cmd:gsub("%z", " "):find("uu-sync openclash ", 1, true) ~= nil
+				entry.failed = fs.access(base..".state.failed") and true or false
+				entry.applied = fs.access(base..".sig") and true or false
+			end
 			-- HomeProxy's only handled mode is sing-box's TUN inbound; its
 			-- other modes hook fw4 and this exemption cannot reach them.
 			if b.id == "homeproxy" and entry.running and state ~= "tun" then
@@ -326,7 +335,7 @@ function act_status()
 	-- UU creates one TUN per boosted device (tun163, tun164, ...), so list them all
 	local tun = sys.exec("ip -o link show 2>/dev/null | awk -F': ' '{print $2}' | cut -d'@' -f1 | grep -E '^tun16[0-9]*$' | grep -v '^utun' | tr '\\n' ' '")
 	e.tun = tun and tun:gsub("%s+$", "") or ""
-	require("luci.uu_monitor").populate(e, det, fs, uci)
+	require("luci.uu_monitor").populate(e, det, fs, uci, monitor)
 
 	luci.http.prepare_content("application/json")
 	luci.http.write_json(e)
