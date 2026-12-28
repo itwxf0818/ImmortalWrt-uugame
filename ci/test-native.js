@@ -13,7 +13,8 @@ function node() {
 		get textContent(){return (this.text||'')+this.children.map(c=>c.textContent).join('')},
 		set innerHTML(s){for(const m of s.matchAll(/id="([^"]+)"/g)) nodes['#'+m[1]]=node()}};
 }
-const document={createElement:node, createDocumentFragment:node, createTextNode(t){const n=node();n.textContent=t;return n}};
+let downloaded='';
+const document={createElement(tag){const el=node(); if(tag==='a')el.click=()=>{downloaded=decodeURIComponent(el.href)};return el}, createDocumentFragment:node, createTextNode(t){const n=node();n.textContent=t;return n}};
 function E(tag,a){const n=node();if(a.id) nodes['#'+a.id]=n;return n}
 const form={Map:class{
 	section(){return {tab(k){tabs.push(k)},taboption(tab,type,k){
@@ -114,6 +115,16 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 		}
 		if(op==='diagnose'){x.reply('{}');assert(nodes['#uu-diag-note'].textContent.includes('需检查'))}
 	}
+	nodes['#uu-export'].onclick();
+	nodes['#uu-diag'].onclick();
+	assert.equal(calls.length,1);
+	calls.pop().reply('{"route":true,"uuid":"secret","ip":"192.0.2.1","log":"secret","oc_running":true}');
+	assert(downloaded.includes('IPv4 默认路由') && downloaded.includes('访问权限'));
+	assert(!/secret|192\.0\.2\.1|a%2Bb/.test(downloaded));
+	downloaded='';
+	nodes['#uu-export'].onclick();
+	calls.pop().onerror();
+	assert(!downloaded && !nodes['#uu-export'].disabled);
 	console.log('Native LuCI JS form, status, logs, management and diagnostics passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
 

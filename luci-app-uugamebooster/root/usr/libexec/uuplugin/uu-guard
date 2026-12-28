@@ -44,32 +44,57 @@ fault() {
 	fi
 }
 online() {
-	curl -q -fsS --max-filesize 4096 --connect-timeout 4 --max-time 8 --proto '=https' \
-		'https://router.uu.163.com/api/plugin?type=openwrt-x86_64&output=text' 2>/dev/null |
-		grep -q '/uuplugin/openwrt-x86_64/v'
+	local reply
+	wait_state=offline
+	ip -4 route show default 2>/dev/null | grep -q '^default' || return 1
+	reply=$(curl -q -fsS --max-filesize 4096 --connect-timeout 4 --max-time 8 --proto '=https' \
+		'https://router.uu.163.com/api/plugin?type=openwrt-x86_64&output=text' 2>/dev/null) || {
+		case "$?" in 6) wait_state=dns;; *) wait_state=api;; esac
+		return 1
+	}
+	wait_state=api
+	case "$reply" in */uuplugin/openwrt-x86_64/v*) return 0;; *) return 1;; esac
+}
+reset_probe() {
+	probe=0 delay=60 wait_state=offline
 }
 record() {
 	printf '%s %s\n' "$(date '+%F %T')" "$*" > "$dir/event"
 	logger -t uu-guard "$*"
 }
+identity_safe() {
+	local f
+	for f in /.sn /.uuplugin_uuid; do
+		[ ! -L "$f" ] && [ -f "$f" ] && [ -s "$f" ] || return 1
+	done
+}
 recover() {
 	local key check status mode
-	key=$(fault "$1") || { reason=; echo watching > "$dir/state"; return 0; }
+	key=$(fault "$1") || { reason=; reset_probe; echo watching > "$dir/state"; return 0; }
+	[ "$stamp" -ge "$probe" ] || [ "$key" != "$reason" ] || return 0
 	echo pending > "$dir/state"
-	if [ "$key" != "$reason" ]; then reason=$key; began=$stamp; return 0; fi
+	if [ "$key" != "$reason" ]; then reset_probe; reason=$key; began=$stamp; return 0; fi
 	[ $((stamp - began)) -ge 120 ] || return 0
 	if [ -f "$dir/history" ]; then
 		awk -v t="$stamp" 't-$1 < 3600 {n++} t-$1 < 300 {recent=1} END{exit (recent || n>=3)}' "$dir/history" || { echo limited > "$dir/state"; return 0; }
 	fi
-	[ "$stamp" -ge "$probe" ] || { echo offline > "$dir/state"; return 0; }
-	probe=$((stamp + 60))
-	online || { echo offline > "$dir/state"; return 0; }
+	if ! identity_safe; then
+		echo identity > "$dir/state"
+		return 0
+	fi
+	if ! online; then
+		echo "$wait_state" > "$dir/state"
+		probe=$((stamp + delay))
+		if [ "$delay" -lt 240 ]; then delay=$((delay * 2)); fi
+		return 0
+	fi
+	reset_probe
 	status=$("$detect") || return 0
 	check=$(fault "$status") || { reason=; return 0; }
 	[ "$key" = "$check" ] && permitted || { reason=; return 0; }
 	reason=
 	echo recovering > "$dir/state"
-	permitted || { echo paused > "$dir/state"; return 0; }
+	permitted && identity_safe || { echo paused > "$dir/state"; return 0; }
 	{ tail -n 2 "$dir/history" 2>/dev/null || :; echo "$stamp"; } > "$dir/next" &&
 		mv "$dir/next" "$dir/history" || return 1
 	if [ "$key" = missing ]; then

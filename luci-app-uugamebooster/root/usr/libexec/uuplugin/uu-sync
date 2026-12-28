@@ -328,11 +328,32 @@ cleanup() {
 # the proxy's configuration - the device's own traffic is enough to act on - so
 # bypass is no longer a separate code path, a separate apply step, and a proxy
 # restart: it is the same loop with one less condition in the match.
+# Reuse the known process until it exits. Check the start time too so a
+# recycled PID does not mask a fast restart between two sync ticks.
+oc_instance() {
+	local pid exe line
+	if [ -n "$oc_pid" ] && [ -r "/proc/$oc_pid/stat" ] &&
+		read -r line < "/proc/$oc_pid/stat"; then
+		set -- ${line##*) }
+		[ "$oc_start" != "${20}" ] || return 0
+	fi
+	oc_pid= oc_start=
+	for pid in $(pgrep 'clash|mihomo' 2>/dev/null); do
+		exe=$(readlink -f "/proc/$pid/exe" 2>/dev/null) || continue
+		case "$exe" in /etc/openclash/*|/tmp/etc/openclash/*) ;; *) continue;; esac
+		read -r line < "/proc/$pid/stat" || continue
+		set -- ${line##*) }
+		oc_pid=$pid oc_start=${20}
+		break
+	done
+}
+
 run_sync() {
 	local mode="$1" targets target ips tuns pairs prefixes sig want up=""
 	local sets_changed rules_changed ok deadline="" previous_deadline=""
 
-	rm -f "$WANT"
+	local idle=0 oc_pid="" oc_start="" previous="" instance=""
+	rm -f "$WANT" "$SIG" "$STATE.failed"
 	: > "$STATE"
 	if [ "$SYNC_LEASE" = "1" ]; then
 		case "$INTERVAL" in
@@ -340,6 +361,17 @@ run_sync() {
 		esac
 	fi
 	while :; do
+		# Still detect a new boost every interval. Only skip expensive
+		# firewall scans after a clean idle pass, never during cleanup.
+		if [ "$BACKEND" = openclash ]; then
+			ips="$(boosted_ips)" || { nap "$INTERVAL"; continue; }
+			if [ -z "$ips" ] && [ "$idle" -gt 0 ]; then
+				idle=$((idle - 1))
+				nap "$INTERVAL"
+				continue
+			fi
+			idle=0
+		fi
 		targets="$(active_tables)"
 		if [ -z "$targets" ]; then
 			# The proxy stopped, or is rebuilding its tables: its chains are
@@ -347,8 +379,8 @@ run_sync() {
 			# has to refill the sets.
 			[ "$up" = "1" ] && log "$LABEL is not intercepting; waiting for it."
 			up=0
-			rm -f "$SIG"
-			: > "$STATE"
+			rm -f "$SIG" "$STATE.failed"
+			[ ! -s "$STATE" ] || : > "$STATE"
 			nap "$INTERVAL"
 			continue
 		fi
@@ -358,18 +390,20 @@ run_sync() {
 		fi
 		up=1
 
-		ips="$(boosted_ips)"
+		[ "$BACKEND" = openclash ] || ips="$(boosted_ips)"
 		if [ -z "$ips" ]; then
 			# Nothing is being boosted. Put the proxy back exactly as it would
 			# behave without this plugin. The live state is checked as well as
 			# the signature file: after a daemon restart the signature is gone
 			# but stale elements can still be in the set.
-			if [ -s "$SIG" ] || has_exemptions; then
+			if [ -e "$STATE.failed" ] || [ -s "$SIG" ] || has_exemptions; then
 				log "No devices boosted; removing the $LABEL exemptions."
 				teardown
 				type sync_on_cleanup >/dev/null 2>&1 && sync_on_cleanup
-				rm -f "$SIG"
+				rm -f "$SIG" "$STATE.failed"
 				: > "$STATE"
+			elif [ "$BACKEND" = openclash ]; then
+				idle=2
 			fi
 			nap "$INTERVAL"
 			continue
@@ -386,6 +420,13 @@ run_sync() {
 			md5sum | awk '{print $1}')"
 		sets_changed=0
 		[ "$sig" = "$(cat "$SIG" 2>/dev/null)" ] || sets_changed=1
+		if [ "$BACKEND" = openclash ]; then
+			oc_instance
+			instance="$oc_pid:$oc_start"
+			if [ "$instance" != "$previous" ] || [ -e "$STATE.failed" ]; then
+				sets_changed=1
+			fi
+		fi
 		type sync_before_apply >/dev/null 2>&1 && sync_before_apply "$ips"
 
 		# Check each table even when the boost didn't change: a proxy can
@@ -393,6 +434,9 @@ run_sync() {
 		want="$(desired_rules "$ips" "$mode" "$tuns")"
 		rules_changed=0
 		[ "$want" = "$(cat "$WANT" 2>/dev/null)" ] || rules_changed=1
+		if [ "$BACKEND" = openclash ] && { [ "$instance" != "$previous" ] || [ -e "$STATE.failed" ]; }; then
+			rules_changed=1
+		fi
 		ok=1
 		if [ "$SYNC_LEASE" = "1" ]; then
 			deadline="$(( $(date +%s) + 3 * INTERVAL + 5 ))"
@@ -413,6 +457,7 @@ run_sync() {
 			rm -f "$STATE.failed"
 		fi
 		if [ "$ok" = "1" ]; then
+			previous=$instance
 			previous_deadline="$deadline"
 			[ "$rules_changed" = "0" ] || printf '%s\n' "$want" > "$WANT"
 			if [ "$sets_changed" = "1" ]; then

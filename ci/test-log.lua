@@ -57,6 +57,7 @@ print("Log boundary checks passed")
 local result
 http.write_json = function(d) result = d end
 package.loaded["nixio.fs"] = {
+	readlink = function() return nil end,
 	stat = function(path) if path == "/.sn" then return {type="reg",size=54} end end,
 	access = function() return true end
 }
@@ -71,6 +72,25 @@ end
 ctl.diagnose()
 assert(result.connected and result.running and not result.tunnel and not result.boosted)
 assert(result.sn and result.keep_sn and not result.uuid and not result.keep_uuid)
+assert(result.sn_size and not result.sn_private)
+local fs = package.loaded["nixio.fs"]
+local sys = package.loaded["luci.sys"]
+local exec = sys.exec
+sys.exec = function(cmd)
+	if cmd:find("stat -c",1,true) then return "600 0 1\n" end
+	return exec(cmd)
+end
+fs.stat = function() return {type="reg",size=36} end
+ctl.diagnose()
+assert(result.sn_private and result.uuid_private and result.uuid_size)
+fs.stat = function() return {type="reg",size=1} end
+ctl.diagnose()
+assert(not result.sn_size and not result.uuid_size)
+fs.readlink = function() return "/not-an-identity" end
+ctl.diagnose()
+assert(not result.sn and not result.uuid)
+fs.readlink = function() return nil end
+sys.exec = exec
 for _, v in pairs(result) do assert(type(v) == "boolean") end
 access="write"
 http.formvalue = function() return "restart;id" end

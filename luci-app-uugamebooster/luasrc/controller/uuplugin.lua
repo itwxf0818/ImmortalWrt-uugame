@@ -61,11 +61,19 @@ function diagnose()
 	if not allowed("read") then return end
 	local http, sys, fs = require "luci.http", require "luci.sys", require "nixio.fs"
 	local d = {}
-	local function present(path)
+	-- Inspect metadata only, with fixed paths. Never open or rewrite an ID.
+	local function identity(path, uuid)
+		if fs.readlink(path) then return false, false, false end
 		local s = fs.stat(path)
-		return s and s.type == "reg" and s.size > 0 or false
+		if not s or s.type ~= "reg" or s.size <= 0 then return false, false, false end
+		local mode,uid,links = sys.exec("stat -c '%a %u %h' " .. path .. " 2>/dev/null"):match("^(%d+) (%d+) (%d+)")
+		local private = uid == "0" and links == "1" and (mode == "600" or mode == "400")
+		local plausible = uuid and (s.size == 36 or s.size == 37) or
+			(not uuid and s.size >= 8 and s.size <= 4096)
+		return true, plausible, private
 	end
-	d.sn, d.uuid = present("/.sn"), present("/.uuplugin_uuid")
+	d.sn, d.sn_size, d.sn_private = identity("/.sn", false)
+	d.uuid, d.uuid_size, d.uuid_private = identity("/.uuplugin_uuid", true)
 	local paths = "\n" .. sys.exec("sysupgrade -l 2>/dev/null | grep -Fx -e /.sn -e /.uuplugin_uuid") .. "\n"
 	d.keep_sn = paths:find("\n/.sn\n", 1, true) ~= nil
 	d.keep_uuid = paths:find("\n/.uuplugin_uuid\n", 1, true) ~= nil

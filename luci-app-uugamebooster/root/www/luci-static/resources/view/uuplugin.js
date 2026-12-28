@@ -40,7 +40,7 @@ function settings(proxies, panels) {
 	}
 	field('general', form.Flag, 'enabled', '启用 UU', '0');
 	field('general', form.Flag, 'auto_recover', '智能故障恢复', '0',
-		'主机模式空闲时，核心退出或控制连接中断两分钟后尝试恢复。手动停止或更新时跳过，每小时最多三次，间隔至少五分钟。');
+		'主机模式空闲时，核心退出或控制连接中断两分钟后尝试恢复。网络检查失败时逐步延长复查间隔，最长四分钟。手动停止或更新时跳过，每小时最多三次，间隔至少五分钟。');
 	field('general', form.Value, 'model', '路由器名称', null, '修改已绑定的名称可能需要重新绑定。').placeholder = 'OpenWrt';
 	field('general', form.Flag, 'addfw', '允许局域网转发到 UU 隧道', '1', '建议开启，关闭可能导致设备无法加速。');
 	choice('general', 'coex_tabs', '共存页面显示', 'auto', [['auto','已安装的代理'],['all','全部支持的代理']], '保存并应用后刷新页面。');
@@ -283,10 +283,11 @@ const markup = {
 </div></div>`,
 	diagnose: `<div style="width:100%">
 <button type="button" class="cbi-button cbi-button-apply" id="uu-diag">一键诊断</button>
+<button type="button" class="cbi-button" id="uu-export">导出脱敏报告</button>
 <span role="status" id="uu-diag-note">检查路由器网络、网易连接及升级备份，不修改配置。</span>
 
 <table class="table"  style="margin-top:1em"><tbody id="uu-diag-list"></tbody></table>
-<p>共存检查只核对规则标记和设备集合，不能证明游戏流量实际经过哪条线路。身份文件只检查是否存在和纳入升级备份。实际绑定状态请在 UU App 确认。未开始加速时没有隧道属于正常情况。</p>
+<p>共存检查只核对规则标记和设备集合，不能证明游戏流量实际经过哪条线路。身份文件只检查类型、大小、权限和升级保留情况。报告会重新诊断并下载到本机，不包含地址、身份内容或日志。实际绑定状态请在 UU App 确认。未开始加速时没有隧道属于正常情况。</p>
 </div>`,
 	monitor: `<div id="uu-monitor">
 <div id="uu-guard-state"></div>
@@ -317,6 +318,7 @@ const markup = {
 	releases: `<div class="uu-history">
 <h3>插件版本说明</h3>
 <p>这里记录 LuCI 插件的变化。网易加速核心单独更新，当前版本可在“核心管理”中查看。</p>
+<h4>4.2-r1 · 稳定性与诊断</h4><p>智能恢复会等待网络可用。OpenClash 空闲时减少防火墙检查，检测到内核重启后重新同步。网络诊断增加身份文件检查和脱敏报告导出。</p>
 <h4>4.1-r1 · 运行状态与启动</h4><p>监控页新增核心 CPU、常驻内存和 OpenClash 同步状态。开机下载前短暂等待网络，启动重试成功后标记已恢复的连接错误。</p>
 <h4>4.0-r4 · 加速监控</h4><p>修复切换页面后流量曲线断开的问题。上传用绿实线，下载用蓝虚线，速率接近时也能区分。</p>
 <h4>4.0-r3 · 性能与稳定性</h4><p>减少后台重复检查。普通页面每 5 秒刷新，监控和核心管理页保持每秒刷新。连接异常时自动延长重试间隔。</p>
@@ -411,7 +413,7 @@ const byId = id => root.querySelector("#" + id);
 			var now=d.sample||0, dt=now-prevTime, next={}, tx=0,rx=0,total=0;
 			var key=links.map(function(l){return l.id;}).sort().join(',');
 			var valid=links.length>0 && dt>0 && dt<=maxInterval && key===signature;
-			var guardLabel={watching:'监测中',limited:'冷却中',offline:'等待网络恢复',pending:'等待复查',recovering:'恢复中',paused:'已暂停'};
+			var guardLabel={watching:'监测中',limited:'冷却中',offline:'等待默认路由',identity:'身份文件异常，已暂停，请检查备份',dns:'等待域名解析恢复',api:'等待网易接口可用',pending:'等待复查',recovering:'恢复中',paused:'已暂停'};
 			put('guard-state','核心已运行 '+(d.running?duration(d.age):'—')+'　·　智能恢复 '+(!d.guard?'未开启':!d.enabled?'服务已禁用':d.stopped?'手动停止，已暂停':devices.length?'加速中，已暂停':guardLabel[d.guard_state]||'等待检测'));
 			put('recovery',d.recovery?'上次恢复记录　'+d.recovery:'本次开机暂无自动恢复记录');
 			put('devices','');put('links','');put('count',devices.length+' 台');
@@ -608,21 +610,28 @@ const byId = id => root.querySelector("#" + id);
 
 	(function() {
 		var btn=byId('uu-diag'), note=byId('uu-diag-note'), list=byId('uu-diag-list');
-		btn.onclick=function() {
+		const download=byId('uu-export');
+		btn.onclick=()=>run(false);
+		download.onclick=()=>run(true);
+		function run(exportReport) {
+			if(btn.disabled) return;
 			var x=new XMLHttpRequest();
-			btn.disabled=true;
+			btn.disabled=download.disabled=true;
 			list.textContent='';
 			note.textContent='正在检查，请稍候…';
 			x.open('POST',endpoint('diagnose'),true);
 			x.setRequestHeader('Content-Type','application/x-www-form-urlencoded');
 			x.timeout=30000;
-			x.onerror=x.ontimeout=function(){btn.disabled=false;note.textContent='诊断失败，请刷新页面后重试。';};
+			x.onerror=x.ontimeout=function(){btn.disabled=download.disabled=false;note.textContent='诊断失败，请刷新页面后重试。';};
 			x.onload=function(){
 				if(x.status!==200) return x.onerror();
 				try {
 					var d=JSON.parse(x.responseText);
 					let problems=0, waiting=0, passed=0;
+					// Only static UI labels and verdicts enter the file. Never serialize the response.
+					const report=['UU 游戏加速器 · LuCI 4.2-r1',new Date().toISOString()];
 					function group(title) {
+						report.push('',title);
 						const c=list.insertRow().insertCell();
 						c.colSpan=2;
 						c.className='uu-group';
@@ -633,6 +642,7 @@ const byId = id => root.querySelector("#" + id);
 						r.insertCell().textContent=label;
 						var c=r.insertCell();
 						c.textContent=ok?'正常':msg;
+						report.push(label+'　'+c.textContent);
 						c.className=ok?'uu-ok':idle?'':'uu-problem';
 						if(ok)passed++;else if(idle)waiting++;else problems++;
 					}
@@ -646,8 +656,11 @@ const byId = id => root.querySelector("#" + id);
 					row('TUN 设备',d.tun,'检查 kmod-tun');
 					row('加速隧道',d.tunnel,d.boosted?'未检测到隧道':'待机',!d.boosted);
 					group('绑定文件与升级备份');
-					row('身份文件 /.sn',d.sn,'缺失或为空');
-					row('身份文件 /.uuplugin_uuid',d.uuid,'缺失或为空');
+					for(const key of ['sn','uuid']){
+						const file=key==='sn'?'/.sn':'/.uuplugin_uuid';
+						row('身份文件 '+file,d[key] && d[key+'_size'],d[key]?'大小异常，请先核对备份':'缺失、为空或类型异常');
+						if(d[key]) row('访问权限 '+file,d[key+'_private'],'请核对属主、硬链接及权限，建议仅 root 可读写');
+					}
 					row('升级保留 /.sn',d.keep_sn,'未在备份清单中确认');
 					row('升级保留 /.uuplugin_uuid',d.keep_uuid,'未在备份清单中确认');
 					group('OpenClash 共存');
@@ -664,7 +677,14 @@ const byId = id => root.querySelector("#" + id);
 						}
 					}
 					note.textContent='正常 '+passed+' 项 · 待机或跳过 '+waiting+' 项 · 需检查 '+problems+' 项';
-					btn.disabled=false;
+					btn.disabled=download.disabled=false;
+					if(exportReport){
+						report.push('',note.textContent);
+						const link=document.createElement('a');
+						link.download='uu-diagnosis.txt';
+						link.href='data:text/plain;charset=utf-8,'+encodeURIComponent('\uFEFF'+report.join('\r\n'));
+						link.click();
+					}
 				} catch(e) {x.onerror();}
 			};
 			x.send('token='+encodeURIComponent(L.env.token));
