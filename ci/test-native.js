@@ -121,6 +121,13 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	calls.pop().reply('{"route":true,"uuid":"secret","ip":"192.0.2.1","log":"secret","oc_running":true}');
 	assert(downloaded.includes('IPv4 默认路由') && downloaded.includes('访问权限'));
 	assert(!/secret|192\.0\.2\.1|a%2Bb/.test(downloaded));
+	assert(downloaded.includes('4.2-r2'));
+	nodes['#uu-export'].onclick();
+	calls.pop().reply('{"sn":true,"sn_size":true,"sn_checked":false,"uuid":true,"uuid_size":true,"uuid_checked":true,"uuid_private":true}');
+	assert(downloaded.includes('访问权限 /.sn　未能读取权限'));
+	assert(downloaded.includes('访问权限 /.uuplugin_uuid　正常'));
+	assert(!downloaded.includes('请核对属主'));
+	assert(!/secret|192\.0\.2\.1|a%2Bb/.test(downloaded));
 	downloaded='';
 	nodes['#uu-export'].onclick();
 	calls.pop().onerror();

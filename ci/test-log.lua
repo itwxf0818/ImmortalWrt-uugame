@@ -76,13 +76,28 @@ assert(result.sn_size and not result.sn_private)
 local fs = package.loaded["nixio.fs"]
 local sys = package.loaded["luci.sys"]
 local exec = sys.exec
+local listing
 sys.exec = function(cmd)
-	if cmd:find("stat -c",1,true) then return "600 0 1\n" end
+	assert(not cmd:find("stat -c",1,true))
+	if cmd:find("ls -ldn",1,true) then return listing end
 	return exec(cmd)
 end
 fs.stat = function() return {type="reg",size=36} end
+for _,case in ipairs({
+	{"-rw-rw-rw-    1 0        0              54 Nov 30 13:16 /.sn", false},
+	{"-rw-------    1 0        0              36 Nov 30 13:16 /.uuplugin_uuid", true},
+	{"-r-------- 1 0 0 36", true},
+	{"-rw------- 2 0 0 36", false},
+	{"-rw------- 1 100 0 36", false}
+}) do
+	listing = case[1]
+	ctl.diagnose()
+	assert(result.sn_checked and result.uuid_checked and result.uuid_size)
+	assert(result.sn_private == case[2] and result.uuid_private == case[2])
+end
+listing = ""
 ctl.diagnose()
-assert(result.sn_private and result.uuid_private and result.uuid_size)
+assert(result.sn_checked == false and result.uuid_checked == false)
 fs.stat = function() return {type="reg",size=1} end
 ctl.diagnose()
 assert(not result.sn_size and not result.uuid_size)

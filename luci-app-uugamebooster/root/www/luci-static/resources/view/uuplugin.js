@@ -318,6 +318,7 @@ const markup = {
 	releases: `<div class="uu-history">
 <h3>插件版本说明</h3>
 <p>这里记录 LuCI 插件的变化。网易加速核心单独更新，当前版本可在“核心管理”中查看。</p>
+<h4>4.2-r2 · 权限诊断</h4><p>修复精简固件缺少 stat 命令时的权限误报。读取失败时单独提示，检查过程不会更改绑定文件。</p>
 <h4>4.2-r1 · 稳定性与诊断</h4><p>智能恢复会等待网络可用。OpenClash 空闲时减少防火墙检查，检测到内核重启后重新同步。网络诊断增加身份文件检查和脱敏报告导出。</p>
 <h4>4.1-r1 · 运行状态与启动</h4><p>监控页新增核心 CPU、常驻内存和 OpenClash 同步状态。开机下载前短暂等待网络，启动重试成功后标记已恢复的连接错误。</p>
 <h4>4.0-r4 · 加速监控</h4><p>修复切换页面后流量曲线断开的问题。上传用绿实线，下载用蓝虚线，速率接近时也能区分。</p>
@@ -629,7 +630,7 @@ const byId = id => root.querySelector("#" + id);
 					var d=JSON.parse(x.responseText);
 					let problems=0, waiting=0, passed=0;
 					// Only static UI labels and verdicts enter the file. Never serialize the response.
-					const report=['UU 游戏加速器 · LuCI 4.2-r1',new Date().toISOString()];
+					const report=['UU 游戏加速器 · LuCI 4.2-r2',new Date().toISOString()];
 					function group(title) {
 						report.push('',title);
 						const c=list.insertRow().insertCell();
@@ -659,7 +660,10 @@ const byId = id => root.querySelector("#" + id);
 					for(const key of ['sn','uuid']){
 						const file=key==='sn'?'/.sn':'/.uuplugin_uuid';
 						row('身份文件 '+file,d[key] && d[key+'_size'],d[key]?'大小异常，请先核对备份':'缺失、为空或类型异常');
-						if(d[key]) row('访问权限 '+file,d[key+'_private'],'请核对属主、硬链接及权限，建议仅 root 可读写');
+						if(d[key]){
+							const unknown=d[key+'_checked']===false;
+							row('访问权限 '+file,!unknown && d[key+'_private'],unknown?'未能读取权限，请用 ls -ln 核对':'请核对属主、硬链接及权限，建议仅 root 可读写',unknown);
+						}
 					}
 					row('升级保留 /.sn',d.keep_sn,'未在备份清单中确认');
 					row('升级保留 /.uuplugin_uuid',d.keep_uuid,'未在备份清单中确认');
