@@ -222,6 +222,18 @@ function options()
 	http.write_json({ proxies = proxies })
 end
 
+local function passwall_status()
+	local ok, services = pcall(require("luci.util").ubus, "service", "list", {name="passwall"})
+	if not ok or type(services) ~= "table" then return nil end
+	local service = services.passwall
+	if not service then return false end
+	if type(service.instances) ~= "table" then return nil end
+	for _, instance in pairs(service.instances) do
+		if instance.running == true then return true end
+	end
+	return false
+end
+
 function act_status()
 	if not allowed("read") then return end
 	local sys = require "luci.sys"
@@ -229,12 +241,25 @@ function act_status()
 	local uci = require "luci.model.uci".cursor()
 	local e = {}
 	local monitor = luci.http.formvalue("monitor") == "1"
+	local instance = luci.http.formvalue("instance")
+	if monitor and instance then
+		local quick = require("luci.uu_monitor").quick(fs, instance, luci.http.formvalue("tunnels") or "")
+		if quick then
+			luci.http.prepare_content("application/json")
+			luci.http.write_json(quick)
+			return
+		end
+	end
 
 	-- uu-detect distinguishes our instance from a competing UU install by
 	-- comparing /proc/<pid>/exe. Doing this inline with pgrep does not work:
 	-- "pgrep -f <path>" matches the shell running the check, and busybox's
 	-- "pgrep -x" misses a process whose comm is an exact match.
 	local det = sys.exec("/usr/libexec/uuplugin/uu-detect 2>/dev/null") or ""
+	if det == "" or det:find("\ndevice_error=1",1,true) then
+		luci.http.status(503, "Device probe unavailable")
+		return
+	end
 	e.running = det:match("ours=(%d+)") ~= nil
 	e.foreign = det:match("foreign=([^\r\n]+)")
 
@@ -337,7 +362,7 @@ function act_status()
 		e.sync[#e.sync + 1] = {
 			id = "passwall",
 			label = "PassWall",
-			running = true,
+			running = passwall_status(),
 			mode = uci:get_first("uuplugin", "uuplugin", "passwall_mode") or "off",
 			exempted = lines("/var/run/uu-passwall.state"),
 		}

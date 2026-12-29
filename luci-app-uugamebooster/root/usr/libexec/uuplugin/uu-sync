@@ -352,7 +352,7 @@ run_sync() {
 	local mode="$1" targets target ips tuns pairs prefixes sig want up=""
 	local sets_changed rules_changed ok deadline="" previous_deadline=""
 
-	local idle=0 oc_pid="" oc_start="" previous="" instance=""
+	local missed=0 idle=0 oc_pid="" oc_start="" previous="" instance=""
 	rm -f "$WANT" "$SIG" "$STATE.failed"
 	: > "$STATE"
 	if [ "$SYNC_LEASE" = "1" ]; then
@@ -363,8 +363,17 @@ run_sync() {
 	while :; do
 		# Still detect a new boost every interval. Only skip expensive
 		# firewall scans after a clean idle pass, never during cleanup.
+		if ips="$(boosted_ips)"; then
+			missed=0
+		else
+			missed=$((missed + 1))
+			[ "$missed" != 1 ] || err "Device detection failed; retaining current exemptions temporarily."
+			if [ "$missed" -lt 3 ]; then nap "$INTERVAL"; continue; fi
+			# Never leave stale bypasses indefinitely.
+			ips=""
+			idle=0
+		fi
 		if [ "$BACKEND" = openclash ]; then
-			ips="$(boosted_ips)" || { nap "$INTERVAL"; continue; }
 			if [ -z "$ips" ] && [ "$idle" -gt 0 ]; then
 				idle=$((idle - 1))
 				nap "$INTERVAL"
@@ -390,7 +399,6 @@ run_sync() {
 		fi
 		up=1
 
-		[ "$BACKEND" = openclash ] || ips="$(boosted_ips)"
 		if [ -z "$ips" ]; then
 			# Nothing is being boosted. Put the proxy back exactly as it would
 			# behave without this plugin. The live state is checked as well as

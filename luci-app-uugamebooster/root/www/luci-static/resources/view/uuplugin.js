@@ -318,6 +318,7 @@ const markup = {
 	releases: `<div class="uu-history">
 <h3>插件版本说明</h3>
 <p>这里记录 LuCI 插件的变化。网易加速核心单独更新，当前版本可在“核心管理”中查看。</p>
+<h4>4.2-r3 · 稳定性与性能</h4><p>监控页分开采集实时计数和完整状态。设备探测短暂失败时保留共存规则，修正白名单匹配和 PassWall 状态，增加中断任务锁检查。</p>
 <h4>4.2-r2 · 权限诊断</h4><p>修复精简固件缺少 stat 命令时的权限误报。读取失败时单独提示，检查过程不会更改绑定文件。</p>
 <h4>4.2-r1 · 稳定性与诊断</h4><p>智能恢复会等待网络可用。OpenClash 空闲时减少防火墙检查，检测到内核重启后重新同步。网络诊断增加身份文件检查和脱敏报告导出。</p>
 <h4>4.1-r1 · 运行状态与启动</h4><p>监控页新增核心 CPU、常驻内存和 OpenClash 同步状态。开机下载前短暂等待网络，启动重试成功后标记已恢复的连接错误。</p>
@@ -344,7 +345,7 @@ const markup = {
 <p>服务由网易运营，面向中国大陆用户。仅被选中设备的部分游戏流量经过 UU 隧道。</p></div>`,
 };
 
-function bindPanels(root) {
+function bindPanels(root, invalidate) {
 let monitor;
 const byId = id => root.querySelector("#" + id);
 
@@ -494,7 +495,7 @@ const byId = id => root.querySelector("#" + id);
 		var badges=byId('uu-badges');
 		badges.textContent='';
 		if(Array.isArray(d.sync))d.sync.forEach(function(s){
-			var state=s.mode==='off'?'未改动':!s.running?'未运行':s.note==='tun-only'?'仅支持 TUN 模式':
+			var state=s.mode==='off'?'未改动':s.running==null?'状态未知':!s.running?'未运行':s.note==='tun-only'?'仅支持 TUN 模式':
 				s.exempted>0?s.exempted+(s.mode==='bypass'?' 台设备已绕过':' 条例外'):ips.length?'暂无例外':'待机';
 			node(badges,'span',s.running&&s.mode!=='off'?'uu-chip live':'uu-chip',s.label+' · '+state);
 		});
@@ -518,7 +519,7 @@ const byId = id => root.querySelector("#" + id);
 		x.onloadend = () => { submitting = false; };
 		x.onload = function() {
 			if (x.status === 200) {
-				try { if (JSON.parse(x.responseText).queued === true) return; }
+				try { if (JSON.parse(x.responseText).queued === true) { invalidate(); return; } }
 				catch (_) { /* A login page is not a successful command. */ }
 			}
 			const messages = {
@@ -630,7 +631,7 @@ const byId = id => root.querySelector("#" + id);
 					var d=JSON.parse(x.responseText);
 					let problems=0, waiting=0, passed=0;
 					// Only static UI labels and verdicts enter the file. Never serialize the response.
-					const report=['UU 游戏加速器 · LuCI 4.2-r2',new Date().toISOString()];
+					const report=['UU 游戏加速器 · LuCI 4.2-r3',new Date().toISOString()];
 					function group(title) {
 						report.push('',title);
 						const c=list.insertRow().insertCell();
@@ -724,24 +725,41 @@ return view.extend({
 				E('div', {id:'uu-status'}, '正在读取运行状态…'),
 				map
 			]);
-			const update = bindPanels(root);
+			let snapshot = null, revision = 0;
+			const update = bindPanels(root, () => { revision++; snapshot = null; nextIdle = 0; });
 			let failures = 0, pending = false, retryAt = 0, nextIdle = 0, busy = false;
 			function refresh() {
 				if (document.hidden || pending) return;
-				// Keep live chart and core controls responsive. Other tabs only
-				// need a dashboard snapshot every five seconds.
-				const live = panels.monitor.offsetWidth || panels.core.offsetWidth;
-				const now = performance.now();
+				// Keep one-second counters without scanning processes and nft every tick.
+				const visible = !!panels.monitor.offsetWidth, now = performance.now();
 				if (now < retryAt) return;
-				if (!live && !busy && !failures && now < nextIdle) return;
-				nextIdle = now + 5000;
+				const instance = snapshot?.resources?.instance;
+				const quick = visible && !busy && !failures && now < nextIdle && instance &&
+					snapshot.build !== 'oem-emulated';
+				if (!quick && !busy && !failures && now < nextIdle && (!visible || snapshot?.wasMonitor)) return;
+				const query = visible ? {monitor:'1'} : {};
+				if (quick) {
+					query.instance = instance;
+					query.tunnels = snapshot.boosted ? (snapshot.tun || '') : '';
+				}
+				const sent = revision;
 				pending = true;
-				return request.get(endpoint('status'), {timeout:8000, query:panels.monitor.offsetWidth?{monitor:'1'}:{}}).then(res => {
+				return request.get(endpoint('status'), {timeout:8000, query}).then(res => {
+					if (sent !== revision) return;
 					if (!res.ok) throw new Error();
 					const d = res.json();
-					if (!d || !d.phase) throw new Error();
-					busy = !!d.busy;
-					update(d);
+					if (d && d.quick && quick) {
+						const delta = Math.max(0, Math.floor(d.sample - snapshot.sample));
+						const devices = Array.isArray(snapshot.devices) ? snapshot.devices.map(dev =>
+							dev.age == null ? dev : Object.assign({},dev,{age:dev.age+delta})) : [];
+						update(Object.assign({}, snapshot, d, {devices}));
+					} else {
+						if (!d || !d.phase) throw new Error();
+						busy = !!d.busy;
+						snapshot = Object.assign({wasMonitor:visible},d);
+						nextIdle = now + 5000;
+						update(d);
+					}
 					failures = 0;
 					root.querySelector('#uu-stale').textContent = '';
 				}).catch(() => {

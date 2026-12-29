@@ -117,8 +117,9 @@ ensure_exempt() {
 # MACs of the devices UU is boosting right now, lower case. Prints nothing and
 # fails if any of them cannot be resolved, so the caller can keep its hands off.
 boosted_macs() {
-	local ip mac
-	for ip in $(boosted_ips); do
+	local ip mac ips
+	ips="$(boosted_ips)" || return 1
+	for ip in $ips; do
 		mac="$(ip -4 neigh show "$ip" 2>/dev/null |
 			awk '{ for (i = 1; i < NF; i++) if ($i == "lladdr") print tolower($(i + 1)) }' | head -n1)"
 		[ -n "$mac" ] || return 1
@@ -155,16 +156,23 @@ cleanup() {
 }
 
 scan() {
-	local ip now
-	now="$(boosted_ips)"
-	for ip in $(cat "$STATE" 2>/dev/null); do
+	local ip now old="" applied=""
+	now="$(boosted_ips)" || return 1
+	[ ! -s "$STATE" ] || old=$(cat "$STATE")
+	for ip in $old; do
 		printf '%s\n' "$now" | grep -qx "$ip" || del_exempt "$ip"
 	done
-	: > "$STATE.tmp"
 	for ip in $now; do
-		ensure_exempt "$ip" && echo "$ip" >> "$STATE.tmp"
+		ensure_exempt "$ip" && applied="$applied${applied:+
+}$ip"
 	done
-	mv -f "$STATE.tmp" "$STATE"
+	if [ "$old" != "$applied" ]; then
+		if [ -n "$applied" ]; then
+			printf '%s\n' "$applied" > "$STATE.tmp" && mv -f "$STATE.tmp" "$STATE"
+		else
+			rm -f "$STATE"
+		fi
+	fi
 	purge_v6_drop INPUT
 	purge_v6_drop FORWARD
 	return 0
@@ -205,6 +213,11 @@ trap 'cleanup; exit 0' TERM INT
 
 log "PassWall coexistence: exempting $LANIP from UU's DNS redirect (lan=$LANIF)"
 while :; do
-	scan
+	if scan; then
+		missed=0
+	else
+		missed=$((${missed:-0} + 1))
+		[ "$missed" != 3 ] || cleanup
+	fi
 	nap "$INTERVAL"
 done

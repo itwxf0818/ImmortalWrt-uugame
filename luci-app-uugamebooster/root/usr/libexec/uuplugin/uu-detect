@@ -32,21 +32,26 @@ detect_devices() {
 	# Field-split rather than pattern-match the rule text: "ip rule show" separates
 	# the priority from the rule with a tab, so a pattern expecting a space around
 	# "from" silently matches nothing.
-	boosted="$( {
-		ip rule show 2>/dev/null | awk '
+	local rules tables routes pairs candidates bip btbl
+	rules=$(ip rule show 2>/dev/null) || return 1
+	tables=$(nft list tables 2>/dev/null) || return 1
+	pairs=$(printf '%s\n' "$rules" | awk '
 			{ f = ""; t = ""
 			  for (i = 1; i <= NF; i++) {
 			      if ($i == "from")   f = $(i + 1)
 			      if ($i == "lookup") t = $(i + 1)
 			  }
-			  if (f != "" && t != "" && f != "all") print f, t }' |
-		while read -r bip btbl; do
-			# Only count it when that table really routes into a UU tunnel.
-			ip route show table "$btbl" 2>/dev/null | grep -q "dev tun16" && echo "$bip"
-		done
-		nft list tables 2>/dev/null |
-			sed -n 's/.*XU_ACC_DEVICE_\([0-9][0-9.]*\)_.*/\1/p'
-	} | sort -u | tr '\n' ' ')"
+			  sub(/\/32$/, "", f)
+			  if (f ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && t != "") print f, t }') || return 1
+	candidates=$(printf '%s\n' "$tables" | sed -n 's/.*XU_ACC_DEVICE_\([0-9][0-9.]*\)_.*/\1/p') || return 1
+	while read -r bip btbl; do
+		[ -n "$btbl" ] || continue
+		routes=$(ip route show table "$btbl" 2>/dev/null) || return 1
+		case "$routes" in *"dev tun16"*) candidates="$candidates $bip";; esac
+	done <<-EOF
+	$pairs
+	EOF
+	boosted=$(printf '%s\n' $candidates | sed '/^$/d' | sort -u | tr '\n' ' ')
 
 	# One device list, two possible meanings, so whichever is shorter to maintain
 	# can be used: blacklist ignores the listed devices, whitelist considers only
@@ -61,16 +66,20 @@ detect_devices() {
 	# folded into the same list, so both kinds of entry behave identically. A MAC
 	# is the more stable way to name a device that gets its address by DHCP.
 	dmacs="$(uci -q get uuplugin.@uuplugin[0].device_mac 2>/dev/null)"
+	local wall
+	[ -z "$dmacs" ] || wall=$(date +%s)
 	for m in $dmacs; do
 		m=$(printf '%s' "$m" | tr 'A-Z' 'a-z')
-		mip=$(awk -v m="$m" 'tolower($2) == m { print $3; exit }' /tmp/dhcp.leases 2>/dev/null)
-		[ -z "$mip" ] && mip=$(ip neigh show 2>/dev/null |
+		mip=$(awk -v m="$m" -v now="$wall" 'tolower($2) == m && ($1 == 0 || $1 > now) { print $3; exit }' /tmp/dhcp.leases 2>/dev/null)
+		[ -z "$mip" ] && mip=$(ip -4 neigh show 2>/dev/null |
 			awk -v m="$m" 'tolower($5) == m { print $1; exit }')
 		[ -n "$mip" ] && dlist="$dlist $mip"
 	done
 
 	boosted_all="$boosted"
-	if [ -n "$boosted" ] && [ -n "$dlist" ]; then
+	if [ "$dmode" = whitelist ] && [ -z "$dlist" ]; then
+		boosted=""
+	elif [ -n "$boosted" ] && [ -n "$dlist" ]; then
 		case "$dmode" in
 			blacklist)
 				boosted="$(printf '%s\n' $boosted |
@@ -84,7 +93,7 @@ detect_devices() {
 	fi
 }
 if [ "$scope" = devices ]; then
-	detect_devices
+	detect_devices || exit 1
 	for addr in $boosted; do printf '%s\n' "$addr"; done
 	exit 0
 fi
@@ -196,7 +205,8 @@ activated=""
 [ -s /tmp/uu/activate_status ] && \
 	activated=$(head -n1 /tmp/uu/activate_status 2>/dev/null)
 
-detect_devices
+device_error=0
+detect_devices || device_error=1
 
 # Devices UU is boosting that the list says it should not be. Reported so the
 # sync daemon can undo the boost rather than merely ignore it.
@@ -248,3 +258,7 @@ echo "listmode=${dmode:-all}"
 echo "listips=$(echo $dlist)"
 echo "cloud=$cloud"
 echo "activated=$activated"
+if [ "$device_error" = 1 ]; then
+	echo "device_error=1"
+	exit 1
+fi

@@ -21,7 +21,7 @@ uci() {
 ip() {
 	[ "$active" = 1 ] || return 0
 	case "$1" in
-		rule) echo '1: from 192.0.2.1 lookup 163';;
+		rule) echo '1: from 192.0.2.1/32 lookup 163';;
 		route) echo 'default dev tun163';;
 	esac
 }
@@ -51,4 +51,44 @@ fixture full > "$dir/full"
 grep -qx 'boosted=192.0.2.10' "$dir/full"
 grep -qx 'blocked=192.0.2.1' "$dir/full"
 grep -qx process "$dir/calls"
+uci() {
+	case "$3" in
+		*.device_mode) echo whitelist;;
+		*.device_mac) echo 02:00:00:00:00:ff;;
+	esac
+}
+test -z "$(boosted_ips)"
+fixture full > "$dir/full"
+grep -qx 'blocked=192.0.2.1 192.0.2.10' "$dir/full"
+ip(){
+	case "$1" in
+		rule) echo '1: from 192.0.2.1 lookup 163';;
+		route) return 1;;
+	esac
+}
+if boosted_ips; then exit 1; fi
+ip(){ return 1; }
+if boosted_ips; then exit 1; fi
+ip(){ :; }
+nft(){ return 1; }
+if boosted_ips; then exit 1; fi
+if fixture full > "$dir/full"; then exit 1; fi
+grep -qx 'device_error=1' "$dir/full"
+sed -n '/^scan() {/,/^}$/p' "$lib/uu-passwall-sync" > "$dir/passwall"
+. "$dir/passwall"
+STATE=$dir/pw
+del_exempt(){ echo "$1" >> "$dir/deleted"; }
+ensure_exempt(){ return 0; }
+purge_v6_drop(){ :; }
+boosted_ips(){ echo 192.0.2.1; }
+scan
+test "$(cat "$STATE")" = 192.0.2.1
+boosted_ips(){ return 1; }
+if scan; then exit 1; fi
+test ! -e "$dir/deleted"
+test -s "$STATE"
+boosted_ips(){ :; }
+scan
+grep -qx 192.0.2.1 "$dir/deleted"
+test ! -s "$STATE"
 echo 'Device sync, idle probe budget and full status passed'

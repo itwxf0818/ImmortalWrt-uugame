@@ -133,4 +133,18 @@ rm -rf "$dir/run/uu"
 run boot
 grep -qx official "$dir/run/uu/.source"
 run cache
-echo "Core lifecycle checks passed"
+lock=$dir/run/uu-manager/lock
+mkdir -p "$lock/owner.99999999.100"
+run reap
+test ! -d "$lock"
+ticks=$(awk '{print $22}' /proc/$$/stat)
+mkdir -p "$lock/owner.$$.$ticks"
+reject reap
+test -d "$lock/owner.$$.$ticks"
+rmdir "$lock/owner.$$.$ticks"
+mkdir "$lock/owner.$$.0"
+mv "$dir/run/uu" "$dir/run/uu-manager/previous"
+run reap
+cmp "$dir/fixture/uuplugin" "$dir/run/uu/uuplugin"
+test ! -d "$lock"
+echo "Core lifecycle and stale lock checks passed"

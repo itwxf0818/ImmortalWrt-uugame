@@ -134,3 +134,29 @@ ctl.diagnose()
 assert(not result.oc_rules and result.oc_devices)
 for _, v in pairs(result) do assert(type(v) == "boolean") end
 print("Read-only OpenClash checks passed")
+local util=package.loaded["luci.util"]
+local session=util.ubus
+local services={}
+util.ubus=function(service,method,args)
+	if service=="session" then return session(service,method,args) end
+	assert(service=="service" and method=="list" and args.name=="passwall")
+	return services
+end
+package.loaded["luci.model.uci"]={cursor=function() return {get_first=function() return "0" end} end}
+package.loaded["luci.uu_monitor"]={populate=function() end}
+http.formvalue=function() return nil end
+ctl.backends=function() return {} end
+fs.readfile=function() return nil end
+sys.exec=function() return "ours=12\nbuild=generic\n" end
+ctl.act_status()
+assert(result.sync[1].running==false)
+services.passwall={instances={one={running=true}}}
+ctl.act_status()
+assert(result.sync[1].running==true)
+services=nil
+ctl.act_status()
+assert(result.sync[1].running==nil)
+sys.exec=function() return "ours=12\ndevice_error=1\n" end
+ctl.act_status()
+assert(result==503)
+print("PassWall and device probe errors passed")

@@ -55,6 +55,10 @@ step 520
 observe "$(mock_detect)"
 step 600
 observe "$(mock_detect)"
+test ! -e "$dir/new"
+ln "$dir/devices" "$dir/unchanged"
+observe "$(mock_detect)"
+test "$dir/devices" -ef "$dir/unchanged"
 grep -qx '12 192.0.2.10 520' "$dir/devices"
 ips=
 cloud=192.0.2.1:16000

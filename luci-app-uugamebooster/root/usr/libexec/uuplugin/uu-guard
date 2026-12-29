@@ -10,17 +10,29 @@ tunnel() {
 	for t in /sys/class/net/tun16*; do [ ! -e "$t" ] || return 0; done
 	return 1
 }
+write_state() {
+	local old=""
+	[ ! -f "$dir/state" ] || read -r old < "$dir/state"
+	[ "$old" = "$1" ] || echo "$1" > "$dir/state"
+}
 observe() {
-	local status="$1" ip since pid
+	local status="$1" ip since pid ips rows="" old=""
 	pid=$(printf '%s\n' "$status" | sed -n 's/^ours=\([0-9][0-9]*\)$/\1/p')
-	[ -n "$pid" ] || { rm -f "$dir/devices"; return; }
-	: > "$dir/new"
-	for ip in $(printf '%s\n' "$status" | sed -n 's/^boosted=//p'); do
+	[ -n "$pid" ] || { [ ! -e "$dir/devices" ] || rm -f "$dir/devices"; return; }
+	ips=$(printf '%s\n' "$status" | sed -n 's/^boosted=//p')
+	if [ -z "$ips" ]; then
+		[ ! -e "$dir/devices" ] || rm -f "$dir/devices"
+		return
+	fi
+	[ ! -s "$dir/devices" ] || old=$(cat "$dir/devices")
+	for ip in $ips; do
 		case "$ip" in *[!0-9.]*) continue;; esac
 		since=$(awk -v p="$pid" -v a="$ip" '$1==p && $2==a {print $3; exit}' "$dir/devices" 2>/dev/null) || since=
-		printf '%s %s %s\n' "$pid" "$ip" "${since:-$stamp}" >> "$dir/new"
+		rows="$rows${rows:+
+}$pid $ip ${since:-$stamp}"
 	done
-	mv -f "$dir/new" "$dir/devices"
+	[ "$rows" != "$old" ] || return 0
+	printf '%s\n' "$rows" > "$dir/new" && mv -f "$dir/new" "$dir/devices"
 }
 permitted() {
 	[ "$(cfg enabled)" = 1 ] && [ "$(cfg auto_recover)" = 1 ] &&
@@ -70,20 +82,19 @@ identity_safe() {
 }
 recover() {
 	local key check status mode
-	key=$(fault "$1") || { reason=; reset_probe; echo watching > "$dir/state"; return 0; }
+	key=$(fault "$1") || { reason=; reset_probe; write_state watching; return 0; }
 	[ "$stamp" -ge "$probe" ] || [ "$key" != "$reason" ] || return 0
-	echo pending > "$dir/state"
-	if [ "$key" != "$reason" ]; then reset_probe; reason=$key; began=$stamp; return 0; fi
+	if [ "$key" != "$reason" ]; then write_state pending; reset_probe; reason=$key; began=$stamp; return 0; fi
 	[ $((stamp - began)) -ge 120 ] || return 0
 	if [ -f "$dir/history" ]; then
-		awk -v t="$stamp" 't-$1 < 3600 {n++} t-$1 < 300 {recent=1} END{exit (recent || n>=3)}' "$dir/history" || { echo limited > "$dir/state"; return 0; }
+		awk -v t="$stamp" 't-$1 < 3600 {n++} t-$1 < 300 {recent=1} END{exit (recent || n>=3)}' "$dir/history" || { write_state limited; return 0; }
 	fi
 	if ! identity_safe; then
-		echo identity > "$dir/state"
+		write_state identity
 		return 0
 	fi
 	if ! online; then
-		echo "$wait_state" > "$dir/state"
+		write_state "$wait_state"
 		probe=$((stamp + delay))
 		if [ "$delay" -lt 240 ]; then delay=$((delay * 2)); fi
 		return 0
@@ -93,8 +104,8 @@ recover() {
 	check=$(fault "$status") || { reason=; return 0; }
 	[ "$key" = "$check" ] && permitted || { reason=; return 0; }
 	reason=
-	echo recovering > "$dir/state"
-	permitted && identity_safe || { echo paused > "$dir/state"; return 0; }
+	write_state recovering
+	permitted && identity_safe || { write_state paused; return 0; }
 	{ tail -n 2 "$dir/history" 2>/dev/null || :; echo "$stamp"; } > "$dir/next" &&
 		mv "$dir/next" "$dir/history" || return 1
 	if [ "$key" = missing ]; then
@@ -105,7 +116,7 @@ recover() {
 		record "网易控制连接持续中断，尝试重启"
 	fi
 	UU_RECOVERY=1 "$init" "$mode" >/dev/null 2>&1 || record "恢复命令失败，请查看运行日志"
-	echo watching > "$dir/state"
+	write_state watching
 }
 main() {
 	[ ! -L "$dir" ] || exit 1
@@ -114,15 +125,26 @@ main() {
 	trap 'exit 1' HUP INT TERM
 	reason= probe=0
 	while :; do
-		if tunnel || permitted; then
+		if [ -d /var/tmp/uu-manager/lock ]; then
+			/usr/libexec/uuplugin/uu-core reap >/dev/null 2>&1 || :
+		fi
+		can_recover=0 active=0
+		if tunnel; then active=1
+		elif permitted; then can_recover=1; fi
+		if [ "$can_recover" = 1 ] || [ "$active" = 1 ]; then
 			now || exit 1
-			status=$("$detect") || status=
+			if ! status=$("$detect"); then
+				reason=
+				write_state paused
+				sleep 15
+				continue
+			fi
 			observe "$status"
-			if permitted; then
+			if [ "$can_recover" = 1 ]; then
 				recover "$status"
 			else
 				reason=
-				echo paused > "$dir/state"
+				write_state paused
 			fi
 		else
 			reason=

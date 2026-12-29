@@ -29,10 +29,15 @@ class XHR {
 	send(body){this.body=body;calls.push(this)}
 	reply(s){this.status=200;this.responseText=s;this.onload()}
 }
-let queries=0,monitorQueries=0;
-const request={async get(url,opt){if(opt?.query?.monitor)monitorQueries++;if(url.endsWith("/status"))queries++;return {ok:true,json:()=>url.endsWith('/options')?
+let queries=0,monitorQueries=0,quickQueries=0;
+const request={async get(url,opt){if(opt?.query?.monitor)monitorQueries++;if(url.endsWith("/status"))queries++;if(opt?.query?.instance){
+	assert.equal(opt.query.instance,'123-90000');
+	assert.equal(opt.query.tunnels,'tun163');
+	quickQueries++;
+	return {ok:true,json:()=>({quick:true,sample:time/1000,resources:{instance:'123-90000'},links:[]})};
+}return {ok:true,json:()=>url.endsWith('/options')?
 	{proxies:['passwall','openclash','ua3f'].map(id=>({id,label:id}))}:
-	{phase:'ready',ready:true,running:true,cloud:'198.18.0.28:16000',boosted:'192.0.2.1',build:'generic',enabled:true}}}};
+	{sample:time/1000,tun:'tun163',resources:opt?.query?.monitor?{instance:'123-90000'}:null,phase:'ready',ready:true,running:true,cloud:'198.18.0.28:16000',boosted:'192.0.2.1',build:'generic',enabled:true}}}};
 const alerts=[];
 const load = new Function('view','form','uci','poll','request','L','document','E','XMLHttpRequest','confirm','alert','performance',source);
 let refresh, time=0;
@@ -60,6 +65,14 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	await minute(12);
 	monitor.offsetWidth=500;
 	await minute(60);
+	assert.equal(quickQueries,48);
+	console.log('Monitor minute: 12 full checks + 48 lightweight reads');
+	monitor.offsetWidth=0;
+	const core=await fields._core.render();
+	core.offsetWidth=500;
+	await minute(12);
+	core.offsetWidth=0;
+	monitor.offsetWidth=500;
 	document.hidden=true;
 	await minute(0);
 	document.hidden=false;
@@ -121,7 +134,7 @@ const page=load({extend:x=>x},form,{load:async()=>{}},{add:f=>refresh=f},request
 	calls.pop().reply('{"route":true,"uuid":"secret","ip":"192.0.2.1","log":"secret","oc_running":true}');
 	assert(downloaded.includes('IPv4 默认路由') && downloaded.includes('访问权限'));
 	assert(!/secret|192\.0\.2\.1|a%2Bb/.test(downloaded));
-	assert(downloaded.includes('4.2-r2'));
+	assert(downloaded.includes('4.2-r3'));
 	nodes['#uu-export'].onclick();
 	calls.pop().reply('{"sn":true,"sn_size":true,"sn_checked":false,"uuid":true,"uuid_size":true,"uuid_checked":true,"uuid_private":true}');
 	assert(downloaded.includes('访问权限 /.sn　未能读取权限'));

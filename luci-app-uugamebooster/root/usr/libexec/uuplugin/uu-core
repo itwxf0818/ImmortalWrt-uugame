@@ -172,6 +172,40 @@ restore() {
 	swapped=0
 	"$init" start && healthy
 }
+# /proc field 22 disambiguates reused PIDs. Never reap unknown owners.
+start_ticks() {
+	local line
+	IFS= read -r line 2>/dev/null < "/proc/$1/stat" || [ -n "$line" ] || return 1
+	set -- ${line##*) }
+	case "${20:-}" in ''|*[!0-9]*) return 1;; esac
+	echo "${20}"
+}
+reap() {
+	local marker id pid ticks current
+	[ ! -L "$state/lock" ] || return 1
+	set -- "$state/lock"/owner.*
+	[ "$#" = 1 ] && [ -d "$1" ] && [ ! -L "$1" ] || return 1
+	marker=$1
+	id=${marker##*/owner.}
+	pid=${id%%.*}
+	ticks=${id#*.}
+	case "$pid:$ticks" in :*|*:|*[!0-9:]*) return 1;; esac
+	if [ -d "/proc/$pid" ]; then
+		current=$(start_ticks "$pid") || return 1
+		[ "$current" != "$ticks" ] || return 1
+	fi
+	# Only one contender can remove the exact dead owner's marker.
+	rmdir "$marker" 2>/dev/null || return 1
+	if [ -d "$state/previous" ] && [ ! -L "$state/previous" ] && [ ! -e "$live" ]; then
+		mv "$state/previous" "$live" || { mkdir "$marker"; return 1; }
+	fi
+	if [ -e "$state/previous" ]; then
+		note "核心切换中断，已保留两个版本，请检查运行状态及备份"
+	else
+		note "已清理中断任务的锁，请核对核心运行状态"
+	fi
+	rmdir "$state/lock"
+}
 cleanup() {
 	trap '' INT TERM HUP
 	if [ "$swapped" = 1 ]; then
@@ -179,7 +213,7 @@ cleanup() {
 		else note "回滚后未确认联网，请检查运行日志"; fi
 	fi
 	[ -z "$tmp" ] || rm -rf "$tmp"
-	rmdir "$state/lock"
+	rmdir "$owner_dir" && rmdir "$state/lock"
 }
 # Only cold boots without a valid cache need network readiness. Bound the
 # wait and let curl handle IPv6-only, custom routing or missing tools.
@@ -199,11 +233,17 @@ wait_network() {
 	[ -f /var/run/uuplugin-boot ]
 }
 main() {
-	case "$action" in boot|install|check|update|auto|rollback|remember|cache) ;; *) return 2 ;; esac
+	case "$action" in boot|install|check|update|auto|rollback|remember|cache|reap) ;; *) return 2 ;; esac
 	mkdir -p -m 755 "$base" || return 1
 	[ ! -L "$state" ] && [ ! -L "$live" ] || return 1
 	mkdir -m 700 "$state" 2>/dev/null || ls -ldn "$state" | awk '$1=="drwx------" && $3=="0"{ok=1} END{exit !ok}' || return 1
-	mkdir "$state/lock" 2>/dev/null || return 1
+	if [ "$action" = reap ]; then reap; return $?; fi
+	owner_ticks=$(start_ticks "$$") || return 1
+	owner_dir="$state/lock/owner.$$.$owner_ticks"
+	if ! mkdir "$state/lock" 2>/dev/null; then
+		reap && mkdir "$state/lock" 2>/dev/null || return 1
+	fi
+	mkdir "$owner_dir" || { rmdir "$state/lock"; return 1; }
 	swapped=0
 	tmp=
 	trap cleanup EXIT

@@ -66,4 +66,12 @@ test "$(cat "$tmp/applied")" = '3 1 1
 6 1 1'
 test "$(cat "$tmp/clean")" = 7
 test ! -e "$STATE.failed"
+# A transient read error must not masquerade as the end of a boost.
+: > "$tmp/clean"
+boosted_ips(){
+	case "$tick" in 0|3) echo 192.0.2.1;; *) return 1;; esac
+}
+tick=0
+( run_sync bypass )
+test "$(cat "$tmp/clean")" = 6
 echo 'Idle budget, OpenClash restart, retry and cleanup passed'

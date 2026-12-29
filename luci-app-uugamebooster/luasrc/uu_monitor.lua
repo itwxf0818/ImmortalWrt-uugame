@@ -38,17 +38,20 @@ local function resources(fs, pid, started, ticks)
 		rss = tonumber(status:match("VmRSS:%s*(%d+)")) }
 end
 
-function M.populate(e, det, fs, uci, monitor)
+function M.populate(e, det, fs, uci, monitor, quick)
 	local function read(p) return fs.readfile(p) or "" end
 	local function number(p) return tonumber(read(p):match("^(%d+)")) end
 	local pid = det:match("^ours=(%d+)")
 	local up = tonumber(read("/proc/uptime"):match("^([%d.]+)"))
-	e.plugin = "4.2-r2"
-	e.guard = uci:get_first("uuplugin","uuplugin","auto_recover") == "1"
-	e.stopped = fs.access("/var/run/uu-manual-stop") and true or false
-	e.guard_state = read("/var/run/uu-guard/state"):match("^%a+")
-	e.recovery = read("/var/run/uu-guard/event")
-	e.devices, e.links = {}, {}
+	e.links = {}
+	if not quick then
+		e.plugin = "4.2-r3"
+		e.guard = uci:get_first("uuplugin","uuplugin","auto_recover") == "1"
+		e.stopped = fs.access("/var/run/uu-manual-stop") and true or false
+		e.guard_state = read("/var/run/uu-guard/state"):match("^%a+")
+		e.recovery = read("/var/run/uu-guard/event")
+		e.devices = {}
+	end
 	if not pid or not up then return end
 	e.sample = up
 	-- Linux x86_64 exports /proc/PID/stat field 22 in USER_HZ (100).
@@ -67,13 +70,15 @@ function M.populate(e, det, fs, uci, monitor)
 			break
 		end
 	end
-	local devices = names(fs,e.boosted)
-	for p,ip,stamp in read("/var/run/uu-guard/devices"):gmatch("(%d+) ([%d.]+) (%d+)") do
-		if p==pid and devices[ip] then devices[ip].age = math.max(0,math.floor(up-tonumber(stamp))) end
+	if not quick then
+		local devices = names(fs,e.boosted)
+		for p,ip,stamp in read("/var/run/uu-guard/devices"):gmatch("(%d+) ([%d.]+) (%d+)") do
+			if p==pid and devices[ip] then devices[ip].age = math.max(0,math.floor(up-tonumber(stamp))) end
+		end
+		for _, device in pairs(devices) do table.insert(e.devices,device) end
+		table.sort(e.devices,function(a,b) return a.ip<b.ip end)
+		if not next(devices) then return end
 	end
-	for _, device in pairs(devices) do table.insert(e.devices,device) end
-	table.sort(e.devices,function(a,b) return a.ip<b.ip end)
-	if not next(devices) then return end
 	for name in e.tun:gmatch("%S+") do
 		if name:match("^tun16%d*$") then
 			local dir = "/sys/class/net/"..name.."/"
@@ -85,5 +90,18 @@ function M.populate(e, det, fs, uci, monitor)
 			end
 		end
 	end
+end
+-- Fast path accepts only the previous UU process instance and UU tunnel names.
+-- No caller-provided strings are executed or used as arbitrary file paths.
+function M.quick(fs, instance, tunnels)
+	if type(instance) ~= "string" or type(tunnels) ~= "string" or #tunnels > 256 then return end
+	local pid = instance:match("^(%d+)%-%d+$")
+	if not pid or #pid > 10 then return end
+	local exe = fs.readlink("/proc/"..pid.."/exe")
+	if not exe or not exe:match("/uuplugin$") then return end
+	local e = {tun=tunnels}
+	M.populate(e, "ours="..pid, fs, nil, true, true)
+	if not e.resources or e.resources.instance ~= instance then return end
+	return {quick=true, sample=e.sample, age=e.age, links=e.links, resources=e.resources}
 end
 return M

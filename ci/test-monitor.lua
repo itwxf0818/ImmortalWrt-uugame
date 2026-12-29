@@ -32,4 +32,16 @@ assert(e.resources==nil)
 m.populate(e,"ours=123\n",fs,uci,true)
 assert(e.resources.ticks==40 and e.resources.total==800 and e.resources.rss==2048)
 assert(e.resources.instance=="123-90000")
-print("On-demand CPU and RSS passed")
+fs.readlink=function(p) assert(p=="/proc/123/exe");return "/tmp/uu/uuplugin" end
+fs.readfile=function(p)
+	assert(not p:find("dhcp") and not p:find("/arp") and not p:find("uu-guard"))
+	return data[p]
+end
+local q=m.quick(fs,"123-90000","tun163 ../../etc tun163/../x")
+assert(q.quick and q.sample==1000.1 and #q.links==1 and q.links[1].tx==12345)
+assert(q.resources.ticks==40 and not q.devices)
+assert(not m.quick(fs,"123-99999","tun163"))
+assert(not m.quick(fs,"../123-90000","tun163"))
+fs.readlink=function() return "/bin/other" end
+assert(not m.quick(fs,"123-90000","tun163"))
+print("On-demand CPU, RSS, lightweight reads and PID reuse checks passed")
